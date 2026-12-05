@@ -379,7 +379,7 @@ internal object AgentModelClient {
         val vertexProject: String = "",
         val vertexLocation: String = GeminiProviderSetting.DEFAULT_VERTEX_LOCATION,
         val hostedWebSearchEnabled: Boolean = false,
-        val terminalTools: Boolean = false,
+        val terminalTools: Boolean = true,
         val browserTools: Boolean = true,
         val deviceDirectTools: Boolean = true,
         val deviceSensitiveReadTools: Boolean = false,
