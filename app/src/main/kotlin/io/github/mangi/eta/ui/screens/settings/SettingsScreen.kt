@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.BugReport
@@ -76,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -536,6 +538,7 @@ private fun SettingsPageContent(
     val skillsTitle = stringResource(R.string.route_skills)
     val pluginsTitle = stringResource(R.string.route_plugins)
     val mcpTitle = stringResource(R.string.route_mcp_servers)
+    val allinGatewayTitle = stringResource(R.string.allin_gateway_entry)
     val subagentsTitle = stringResource(R.string.ui_misc_route_subagents)
     val charactersTitle = stringResource(R.string.conversation_dock_characters)
     val scheduledTasksTitle = stringResource(R.string.route_scheduled_tasks)
@@ -679,6 +682,26 @@ private fun SettingsPageContent(
                             title = mcpTitle,
                             startAction = { SettingsIcon(Icons.Rounded.AccountTree) },
                             onClick = { onNavigate(AppRoute.McpServers) },
+                        )
+                    },
+                    SettingsRowSpec(listOf(allinGatewayTitle)) {
+                        val gatewayContext = LocalContext.current
+                        ArrowPreference(
+                            title = allinGatewayTitle,
+                            startAction = { SettingsIcon(Icons.Rounded.SettingsEthernet) },
+                            onClick = {
+                                runCatching {
+                                    gatewayContext.startActivity(
+                                        android.content.Intent().apply {
+                                            setClassName(
+                                                gatewayContext.packageName,
+                                                "com.gaeul.allin.MainActivity",
+                                            )
+                                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        },
+                                    )
+                                }
+                            },
                         )
                     },
                     SettingsRowSpec(listOf(subagentsTitle)) {

@@ -250,6 +250,10 @@ dependencies {
     // Coroutines：显式引入，避免依赖传递版本不确定
     implementation(libs.kotlinx.coroutines.android)
 
+    // All in 网关（内置）：内嵌 HTTP 服务器 + zstd 压缩
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+    implementation("com.github.luben:zstd-jni:1.5.7-28@aar")
+
     testImplementation(libs.junit)
     testImplementation(libs.json)
     testImplementation(libs.room.testing)

@@ -36,6 +36,21 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
         }
         container = AppContainer(this).also(AppContainer::initialize)
         XposedServiceHelper.registerListener(this)
+        startEmbeddedGateway()
+    }
+
+    /**
+     * 内置 All In 网关：随 Eta 主进程启动自动拉起。
+     *
+     * 网关是前台服务，跑在本进程内，生命周期跟随 Eta；Eta 的保活即网关的保活，
+     * 因此不再引入 All In 原有的独立保活组件。启动失败不得影响 Eta 主流程。
+     */
+    private fun startEmbeddedGateway() {
+        runCatching {
+            com.gaeul.allin.GatewayService.requestHealthCheck(this, "eta_app_start")
+        }.onFailure {
+            android.util.Log.w("EtaGateway", "embedded gateway auto start failed: ${it.javaClass.simpleName}")
+        }
     }
 
     override fun onTrimMemory(level: Int) {

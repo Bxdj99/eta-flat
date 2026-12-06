@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.READ_ASSIST_STRUCTURE_SCREEN_CONTENT" />
@@ -220,6 +221,33 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/eta_file_paths" />
         </provider>
+
+        <!-- All in 内置网关（合并自 com.gaeul.allin 的 GatewayService） -->
+        <service
+            android:name="com.gaeul.allin.GatewayService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="dataSync|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled persistent local HTTP AI gateway serving requests from this app's agent runtime to local model providers; keeps the listener available until the user turns the gateway off." />
+        </service>
+
+
+        <!-- All in 面板（内置，WebView 壳 + 登录页） -->
+        <activity
+            android:name="com.gaeul.allin.MainActivity"
+            android:label="All In 网关"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <activity
+            android:name="com.gaeul.allin.LoginActivity"
+            android:label="All In 登录"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:exported="false" />
+
     </application>
 
 </manifest>

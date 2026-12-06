@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="allin_ic_launcher_background">#FEFEFE</color>
+    <string name="allin_tile_gateway_label">All In 网关</string>
+    <string name="allin_keepalive_desc">仅用于为 All In 本地 HTTP 网关维持系统级防冻结保护。</string>
+    <string name="allin_gateway_entry">All In 网关</string>
+</resources>
