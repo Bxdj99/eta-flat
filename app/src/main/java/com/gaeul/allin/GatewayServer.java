@@ -16119,7 +16119,7 @@ public class GatewayServer extends NanoHTTPD {
             for (int i = 0; i < accs.length(); i++) {
                 JSONObject a = accs.optJSONObject(i);
                 if (a != null && a.optBoolean("enabled",true) && !a.optBoolean("off",false)
-                        && (!a.optString("token", "").trim().isEmpty()
+                        && (!storedAccess(a).trim().isEmpty()
                         || ("zcode".equals(p.optString("id")) && ZCodeAuth.hasPatLocation(a)))) return true;
             }
         }

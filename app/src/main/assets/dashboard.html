@@ -6561,6 +6561,28 @@ html[data-theme="dark"] .perm-scanning .perm-item::after {
             </div>
           </div>
           <div id="endpoint-probe-status-workbuddy" class="pv-telemetry" role="status" aria-live="polite">仅探测官方固定地址，不改变路由。</div>
+          <div class="card" id="credit-reserve-card-workbuddy" style="margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--card-bg);border:1px solid var(--card-border);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <b style="font-size:0.92rem;color:var(--text);">积分保底</b>
+                <span style="display:block;font-size:0.72rem;color:var(--text-muted);margin-top:2px;">
+                  每个账号保留最低积分，避免用尽后触发短信
+                </span>
+              </div>
+              <button type="button" class="btn pv-util-btn" id="credit-reserve-toggle-workbuddy" onclick="toggleCreditReserve('workbuddy')">加载中…</button>
+            </div>
+            <div id="credit-reserve-body-workbuddy" style="margin-top:10px;display:none;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <label for="credit-reserve-input-workbuddy" style="font-size:0.75rem;color:var(--text-muted);white-space:nowrap;">保留积分</label>
+                <input id="credit-reserve-input-workbuddy" type="number" min="0" max="5000" step="1" value="10"
+                       style="flex:1;min-width:0;padding:6px 10px;border-radius:10px;border:1px solid var(--card-border);background:var(--bg);color:var(--text);font-size:0.85rem;">
+                <button type="button" class="btn pv-btn-cta" style="padding:6px 14px;" onclick="saveCreditReserve('workbuddy')">保存</button>
+              </div>
+              <div id="credit-reserve-status-workbuddy" class="pv-telemetry" role="status" aria-live="polite" style="margin-top:6px;">
+                余额需高于「保留积分 + 单次请求预留」才会使用该账号。
+              </div>
+            </div>
+          </div>
           <div id="acc-pool-workbuddy" class="pv-pool" hidden></div>
           <div class="pv-models-box">
             <div class="pv-models-head">
@@ -23143,6 +23165,84 @@ async function removeCustomProvider(id) {
         if (codexStatus.textContent !== summary) codexStatus.textContent = summary;
       }
     }
+
+    /* ============ WorkBuddy 积分保底 ============ */
+    const CREDIT_RESERVE_PROVIDERS = ['workbuddy'];
+    let _creditReserveOpen = false;
+
+    async function loadCreditReserve(pid) {
+      const tgl = document.getElementById('credit-reserve-toggle-' + pid);
+      try {
+        const r = await fetch('/api/providers/credit-reserve?provider=' + encodeURIComponent(pid));
+        const d = await r.json();
+        if (!r.ok || !d || d.ok === false) throw new Error((d && (d.error || d.message)) || '读取失败');
+        const reserve = Number(d.reserve != null ? d.reserve : d.defaultReserve || 0);
+        const headroom = Number(d.headroom || 0);
+        const threshold = Number(d.threshold != null ? d.threshold : reserve + headroom);
+        const blocked = Number(d.blocked || 0);
+        const accounts = Number(d.accounts || 0);
+        if (tgl) {
+          tgl.textContent = reserve > 0 ? ('已开启 · 保底 ' + reserve) : '已关闭';
+          tgl.style.color = reserve > 0 ? 'var(--accent)' : 'var(--text-muted)';
+        }
+        const input = document.getElementById('credit-reserve-input-' + pid);
+        if (input && document.activeElement !== input) input.value = reserve;
+        const st = document.getElementById('credit-reserve-status-' + pid);
+        if (st) {
+          st.textContent = reserve > 0
+            ? ('余额需 ≥ ' + threshold + ' 分（保底 ' + reserve + ' + 单次预留 ' + headroom + '）；当前 ' + accounts + ' 个账号中 ' + blocked + ' 个被暂停')
+            : '保底已关闭：账号会一直被使用到积分为 0。';
+        }
+        return d;
+      } catch (e) {
+        if (tgl) tgl.textContent = '读取失败';
+        const st = document.getElementById('credit-reserve-status-' + pid);
+        if (st) st.textContent = '读取失败：' + (e && e.message ? e.message : e);
+        return null;
+      }
+    }
+
+    async function toggleCreditReserve(pid) {
+      _creditReserveOpen = !_creditReserveOpen;
+      const body = document.getElementById('credit-reserve-body-' + pid);
+      if (body) body.style.display = _creditReserveOpen ? 'block' : 'none';
+      if (_creditReserveOpen) await loadCreditReserve(pid);
+    }
+
+    async function saveCreditReserve(pid) {
+      const input = document.getElementById('credit-reserve-input-' + pid);
+      const st = document.getElementById('credit-reserve-status-' + pid);
+      let reserve = Number(input ? input.value : NaN);
+      if (!isFinite(reserve) || reserve < 0) {
+        if (st) st.textContent = '请输入 0 或正整数（0 表示关闭保底）。';
+        return;
+      }
+      reserve = Math.min(5000, Math.round(reserve));
+      try {
+        const r = await fetch('/api/providers/credit-reserve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ providerId: pid, reserve: reserve })
+        });
+        const d = await r.json();
+        if (!r.ok || !d || d.ok === false) throw new Error((d && (d.error || d.message)) || '保存失败');
+        if (st) st.textContent = reserve > 0 ? ('已保存：保底 ' + reserve + ' 分') : '已关闭保底。';
+        await loadCreditReserve(pid);
+      } catch (e) {
+        if (st) st.textContent = '保存失败：' + (e && e.message ? e.message : e);
+      }
+    }
+
+    (function initCreditReserve() {
+      const boot = () => {
+        CREDIT_RESERVE_PROVIDERS.forEach(pid => {
+          if (document.getElementById('credit-reserve-card-' + pid)) loadCreditReserve(pid);
+        });
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(boot, 600));
+      else setTimeout(boot, 600);
+    })();
+
 </script>
 
   <!-- 手机专用内置官方登录浮层 -->
