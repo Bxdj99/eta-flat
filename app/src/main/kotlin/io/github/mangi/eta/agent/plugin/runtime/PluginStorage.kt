@@ -2,6 +2,8 @@ package io.github.mangi.eta.agent.plugin.runtime
 
 import io.github.mangi.eta.agent.plugin.model.InstalledPluginRecord
 import io.github.mangi.eta.agent.plugin.model.PendingPluginInstall
+import io.github.mangi.eta.agent.plugin.model.PluginAuthSpec
+import io.github.mangi.eta.agent.plugin.model.PluginAuthType
 import io.github.mangi.eta.agent.plugin.model.PluginManifestParser
 import io.github.mangi.eta.agent.plugin.model.PluginToolDeclaration
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,6 +85,11 @@ internal class PluginRegistryStore(
                 .put("author", rec.manifest.author)
                 .apply {
                     rec.manifest.entry?.let { put("entry", it) }
+                    if (rec.manifest.category != "plugin") put("category", rec.manifest.category)
+                    if (rec.manifest.builtin) put("builtin", true)
+                    rec.manifest.auth?.takeIf { it.type != PluginAuthType.NONE }?.let { authSpec ->
+                        put("auth", authToJson(authSpec))
+                    }
                     put("permissions", JSONArray(rec.manifest.permissions.map { it.key }))
                     val contributes = JSONObject()
                     if (rec.manifest.contributes.composerActions.isNotEmpty()) {
@@ -170,6 +177,35 @@ internal class PluginRegistryStore(
             registryFile.writeText(payload, Charsets.UTF_8)
             tmp.delete()
         }
+    }
+
+    private fun authToJson(auth: PluginAuthSpec): JSONObject {
+        return JSONObject()
+            .put("type", auth.type.key)
+            .apply {
+                auth.loginUrl?.let { put("login_url", it) }
+                if (auth.cookieDomains.isNotEmpty()) put("cookie_domains", JSONArray(auth.cookieDomains))
+                auth.checkCookie?.let { put("check_cookie", it) }
+                if (auth.desktopMode) put("desktop_mode", true)
+                if (auth.hint.isNotEmpty()) put("hint", auth.hint)
+                if (auth.fields.isNotEmpty()) {
+                    put(
+                        "fields",
+                        JSONArray().apply {
+                            auth.fields.forEach { f ->
+                                put(
+                                    JSONObject()
+                                        .put("key", f.key)
+                                        .put("label", f.label)
+                                        .put("placeholder", f.placeholder)
+                                        .put("secret", f.secret)
+                                        .put("required", f.required),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
     }
 
     private fun actionToJson(act: io.github.mangi.eta.agent.plugin.model.PluginActionContribution): JSONObject {

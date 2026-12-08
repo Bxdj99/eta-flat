@@ -21,6 +21,9 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -65,26 +68,15 @@ internal class AgentAttachmentController(
                         return@launch
                     }
                     AgentImageCodec.StageResult.InvalidImage -> {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(
-                                appContext,
-                                appContext.getString(R.string.state_ui_unable_to_read_this_image_please_try_again_or_us_d94978),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
+                        notifyImageReadFailure(uri)
                         return@launch
                     }
                 }
                 val preview = AgentImageCodec.previewFromReference(appContext, image)
                 if (preview == null) {
+                    AndroidAgentLogger.warn("attachImage failed: stage=preview_failed mime=${image.mimeType} bytes=${image.bytes}")
                     deleteStagedAttachmentIfLocal(image.reference)
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(
-                            appContext,
-                            appContext.getString(R.string.state_ui_unable_to_read_this_image_please_try_again_or_us_d94978),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
+                    notifyImageReadFailure(uri)
                     return@launch
                 }
                 val pending = PendingImageUi(
@@ -283,6 +275,22 @@ internal class AgentAttachmentController(
         }
     }
 
+    private suspend fun notifyImageReadFailure(rawUri: String) {
+        if (isSystemPhotoPickerUri(rawUri) && mutablePhotoPickerFallbackEvents.subscriptionCount.value > 0) {
+            AndroidAgentLogger.warn("attachImage detected broken system photo picker uri, offering document fallback")
+            if (mutablePhotoPickerFallbackEvents.tryEmit(Unit)) {
+                return
+            }
+        }
+        withContext(Dispatchers.Main) {
+            Toast.makeText(
+                appContext,
+                appContext.getString(R.string.state_ui_unable_to_read_this_image_please_try_again_or_us_d94978),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
     private fun deleteStagedAttachmentIfLocal(reference: String) {
         if (reference.startsWith("/")) {
             runCatching { File(reference).delete() }
@@ -405,7 +413,20 @@ internal class AgentAttachmentController(
                 appContext.getString(R.string.state_ui_path_verification_timed_out_please_try_again_703687)
         }
 
-    private companion object {
+    internal companion object {
+        private val mutablePhotoPickerFallbackEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val photoPickerFallbackEvents: SharedFlow<Unit> = mutablePhotoPickerFallbackEvents.asSharedFlow()
+
+        internal fun isSystemPhotoPickerUri(rawUri: String): Boolean {
+            val normalized = rawUri.trim().lowercase()
+            if (!normalized.startsWith("content://")) return false
+            val afterScheme = normalized.removePrefix("content://")
+            val authority = afterScheme.substringBefore('/')
+            val path = "/" + afterScheme.substringAfter('/', "")
+            return (authority == "media" || authority.endsWith(".media")) &&
+                (path.startsWith("/picker/") || path.startsWith("/picker_get_content/"))
+        }
+
         val SHARED_IMAGE_EXTENSIONS = setOf(
             "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif",
         )

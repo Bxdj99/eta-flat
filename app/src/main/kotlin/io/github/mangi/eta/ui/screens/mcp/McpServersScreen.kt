@@ -154,7 +154,11 @@ internal fun McpServersScreen(
                                 McpAuthorizationType.BEARER
                             },
                         )
-                        val discovered = McpServerManager.discover(draft, token)
+                        val discovered = McpServerManager.discover(
+                            server = draft,
+                            bearerToken = token,
+                            enableAllDiscovered = true,
+                        )
                         McpServerRepository.add(discovered, token)
                     }
                 }

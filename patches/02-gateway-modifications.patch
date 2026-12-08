@@ -1,0 +1,188 @@
+--- a/app/src/main/java/com/gaeul/allin/GatewayKeepAlivePolicy.java	2026-12-06 09:53:11.413243274 +0000
++++ b/app/src/main/java/com/gaeul/allin/GatewayKeepAlivePolicy.java	2026-12-06 10:28:40.213242462 +0000
+@@ -8,7 +8,9 @@
+  * and non-intrusive permission upgrade prompts.
+  */
+ final class GatewayKeepAlivePolicy {
+-    static final long STEADY_PROBE_INTERVAL_MS = 45_000L;
++    // Eta 内置场景：网关随主进程常驻，无需 45 秒高频自检。
++    // 拉长到 10 分钟，仅保留冻结/卡死兜底；冻结阈值按 max(180s, 间隔*3) 自动放大。
++    static final long STEADY_PROBE_INTERVAL_MS = 10L * 60_000L;
+     static final long LOCK_IDLE_GRACE_MS = 10_000L;
+     static final long LOCK_SAFETY_TIMEOUT_MS = 10L * 60_000L;
+     static final long FREEZE_GAP_THRESHOLD_MS = 180_000L;
+--- a/app/src/main/java/com/gaeul/allin/GatewayServer.java	2026-12-06 09:53:11.421243274 +0000
++++ b/app/src/main/java/com/gaeul/allin/GatewayServer.java	2026-12-06 11:52:47.334287731 +0000
+@@ -10115,6 +10115,61 @@
+                 }
+             }
+ 
++            if ("/api/providers/credit-reserve".equals(uri)) {
++                // WorkBuddy 积分保底：读取/设置每个账号保留的最低积分（0 = 关闭）。
++                if ("GET".equalsIgnoreCase(method)) {
++                    String id = session.getParms().get("provider");
++                    if (id == null || id.trim().isEmpty()) return errorResponse(400, "Provider required");
++                    synchronized (this) {
++                        JSONObject p = getProviderById(id);
++                        if (p == null) return errorResponse(404, "Provider unavailable");
++                        if (!WorkBuddyCreditReserve.applies(id)) return errorResponse(400, "Credit reserve only applies to WorkBuddy");
++                        double reserve = WorkBuddyCreditReserve.reserveOf(p);
++                        java.util.List<JSONObject> all = AccountPoolPolicy.routingAccounts(p);
++                        int blocked = 0;
++                        for (JSONObject a : all) if (WorkBuddyCreditReserve.blocks(a, reserve)) blocked++;
++                        return jsonResponse(new JSONObject().put("ok", true)
++                                .put("providerId", id)
++                                .put("reserve", reserve)
++                                .put("defaultReserve", WorkBuddyCreditReserve.DEFAULT_RESERVE)
++                                .put("headroom", WorkBuddyCreditReserve.REQUEST_HEADROOM)
++                                .put("threshold", reserve + WorkBuddyCreditReserve.REQUEST_HEADROOM)
++                                .put("accounts", all.size())
++                                .put("blocked", blocked)
++                                .put("stateToken", providerStateToken(p)));
++                    }
++                }
++                if (!"POST".equalsIgnoreCase(method)) return errorResponse(405, "POST required");
++                JSONObject req;
++                try { req = new JSONObject(rawBody); } catch (Exception invalid) { return errorResponse(400, "Invalid JSON"); }
++                Object idRaw = req.opt("providerId"), reserveRaw = req.opt("reserve");
++                if (!(idRaw instanceof String)) return errorResponse(400, "Invalid credit reserve settings");
++                double reserve;
++                if (reserveRaw instanceof Number) reserve = ((Number) reserveRaw).doubleValue();
++                else if (reserveRaw instanceof String) {
++                    try { reserve = Double.parseDouble(((String) reserveRaw).trim()); }
++                    catch (NumberFormatException bad) { return errorResponse(400, "Invalid reserve value"); }
++                } else return errorResponse(400, "Invalid reserve value");
++                if (!Double.isFinite(reserve) || reserve < 0d || reserve > WorkBuddyCreditReserve.MAX_RESERVE)
++                    return errorResponse(400, "Reserve must be between 0 and " + (long) WorkBuddyCreditReserve.MAX_RESERVE);
++                String id = (String) idRaw;
++                if (!WorkBuddyCreditReserve.applies(id)) return errorResponse(400, "Credit reserve only applies to WorkBuddy");
++                synchronized (this) {
++                    JSONObject staged = new JSONObject(configJson.toString()), target = null;
++                    JSONArray providers = staged.optJSONArray("providers");
++                    for (int i = 0; providers != null && i < providers.length(); i++) {
++                        JSONObject p = providers.optJSONObject(i);
++                        if (p != null && id.equals(p.optString("id"))) { if (target != null) return errorResponse(409, "Duplicate provider"); target = p; }
++                    }
++                    if (target == null) return errorResponse(404, "Provider unavailable");
++                    if (req.has("expectedStateToken") && !providerStateMatches(req, target)) return errorResponse(409, "Provider changed; refresh first");
++                    target.put(WorkBuddyCreditReserve.KEY_RESERVE, reserve);
++                    if (!saveConfig(staged)) return errorResponse(500, "Credit reserve save failed");
++                    advanceProviderStateRevision(id);
++                    return jsonResponse(new JSONObject().put("ok", true).put("providerId", id).put("reserve", reserve).put("stateToken", providerStateToken(target)));
++                }
++            }
++
+             if ("/api/providers/enabled".equals(uri)) {
+                 if (!"POST".equalsIgnoreCase(method)) return errorResponse(405, "POST required");
+                 JSONObject req;
+@@ -16064,7 +16119,7 @@
+             for (int i = 0; i < accs.length(); i++) {
+                 JSONObject a = accs.optJSONObject(i);
+                 if (a != null && a.optBoolean("enabled",true) && !a.optBoolean("off",false)
+-                        && (!a.optString("token", "").trim().isEmpty()
++                        && (!storedAccess(a).trim().isEmpty()
+                         || ("zcode".equals(p.optString("id")) && ZCodeAuth.hasPatLocation(a)))) return true;
+             }
+         }
+@@ -22128,7 +22183,23 @@
+                 final boolean scoped=chosenProvider.optBoolean("accessAccountCatalogScoped",false) || GatewayAccessCatalog.hasAccountCatalog(poolAccounts);
+                 eligible.removeIf(a -> (scoped || a.has("models")) && !qoderAccountLists(a,wanted));
+             }
+-            if(eligible.isEmpty())return null;
++            if(eligible.isEmpty()) {
++                // WorkBuddy 积分保底：所有账号都低于保底线时明确拒绝，避免继续消耗积分触发上游短信。
++                if(WorkBuddyCreditReserve.applies(chosenId)) {
++                    double reserve=WorkBuddyCreditReserve.reserveOf(chosenProvider);
++                    if(reserve>0d) {
++                        for(JSONObject a:AccountPoolPolicy.routingAccounts(chosenProvider)) {
++                            if(WorkBuddyCreditReserve.blocks(a,reserve)) {
++                                ROUTE_SIGN_IN_HINT.set("WorkBuddy 所有账号积分已低于保底线 "
++                                    + (long)reserve + "，已跳过以避免触发上游短信；"
++                                    + "可在面板调低保底值或补充积分");
++                                return null;
++                            }
++                        }
++                    }
++                }
++                return null;
++            }
+             pooledAccount=eligible.get(routingAccountIndex(chosenId,eligible,mName));selectedKey=storedAccess(pooledAccount);
+         }
+         if ("zcode".equals(chosenId) && selectedKey.trim().isEmpty() && !ZCodeAuth.hasPatLocation(pooledAccount)) return null;
+--- a/app/src/main/java/com/gaeul/allin/GatewayService.java	2026-12-06 09:53:11.425243274 +0000
++++ b/app/src/main/java/com/gaeul/allin/GatewayService.java	2026-12-06 10:01:32.785243082 +0000
+@@ -702,7 +702,7 @@
+     private boolean startForegroundNotification() {
+         createNotificationChannel();
+         try {
+-            Intent notificationIntent = new Intent(this, MainActivity.class);
++            Intent notificationIntent = new Intent().setClassName(getPackageName(), "io.github.mangi.eta.ui.MainActivity");
+             int flags = (Build.VERSION.SDK_INT >= 23) ? PendingIntent.FLAG_IMMUTABLE : 0;
+             PendingIntent pendingIntent = PendingIntent.getActivity(
+                 this,
+@@ -746,12 +746,12 @@
+ 
+             builder.setContentTitle("⚡ All In 网关运行中")
+                     .setContentText("监听: " + ip + ":" + effectivePort(this) + " | 隐私脱敏已就绪")
+-                    .setSmallIcon(R.drawable.ic_tile_gateway)
++                    .setSmallIcon(io.github.mangi.eta.R.drawable.ic_notification)
+                     .setContentIntent(pendingIntent);
+ 
+             try {
+                 Notification.Action repairAction = new Notification.Action.Builder(
+-                        R.drawable.ic_tile_gateway, "自检 / 恢复", repairPending).build();
++                        io.github.mangi.eta.R.drawable.ic_notification, "自检 / 恢复", repairPending).build();
+                 builder.addAction(repairAction);
+             } catch (Throwable ignored) {}
+ 
+--- a/app/src/main/java/com/gaeul/allin/GatewayTileService.java	2026-12-06 09:53:11.425243274 +0000
++++ b/app/src/main/java/com/gaeul/allin/GatewayTileService.java	2026-12-06 10:02:21.493243064 +0000
+@@ -65,9 +65,9 @@
+         boolean enabled = GatewayService.isGatewayEnabled(app);
+         boolean running = GatewayService.isRunning();
+         int port = GatewayPort.current(app);
+-        tile.setLabel(getString(R.string.tile_gateway_label));
++        tile.setLabel("All In 网关");
+         try {
+-            tile.setIcon(Icon.createWithResource(this, R.drawable.ic_tile_gateway));
++            tile.setIcon(Icon.createWithResource(this, io.github.mangi.eta.R.drawable.allin_ic_tile_gateway));
+         } catch (Throwable ignored) { }
+         if (!enabled) {
+             tile.setState(Tile.STATE_INACTIVE);
+--- a/app/src/main/java/com/gaeul/allin/KeepAliveScheduler.java	2026-12-06 09:53:11.425243274 +0000
++++ b/app/src/main/java/com/gaeul/allin/KeepAliveScheduler.java	2026-12-06 10:29:11.553242450 +0000
+@@ -28,22 +28,23 @@
+                 // Allow normal inexact/Doze delay, but never trust cancelled alarm metadata forever.
+                 && (now<=target || now-target<=2L*INTERVAL_MS);
+     }
++    /**
++     * Eta 内置场景下不再排 15 分钟闹钟。
++     *
++     * 网关是跑在 Eta 主进程内的前台服务，生命周期与 Eta 一致：Eta 常驻即网关常驻，
++     * Eta 被杀则网关随之消失（此时闹钟也救不回来，因为 Receiver 未注册）。
++     * 因此这里直接取消已有闹钟并不再排新的，避免每 15 分钟一次纯重复唤醒。
++     * 冻结/卡死兜底由 GatewayService 内部 10 分钟心跳保证。
++     */
+     public static synchronized boolean schedule(Context c) {
+         if (c == null) return false;
+         if (!GatewayService.isGatewayEnabled(c)) { cancel(c); return false; }
+-        SharedPreferences p = prefs(c);
+-        long now = SystemClock.elapsedRealtime();
+-        long scheduled = p.getLong("scheduledElapsed", 0);
+-        long target = p.getLong("nextElapsed", 0);
+-        long scheduledWall = p.getLong("scheduledAt", 0);
+-        long wallAge = System.currentTimeMillis() - scheduledWall;
+-        // A reboot changes elapsed time; wall/elapsed mismatch also catches fast reboots.
+-        if (pendingRequestFresh(p.getString("mode", ""),scheduled,target,now,wallAge)) return true;
+-        return request(c, now);
++        cancel(c);
++        return false;
+     }
+     static synchronized void rearmAfterDelivery(Context c) {
+-        if (!GatewayService.isGatewayEnabled(c)) { cancel(c); return; }
+-        request(c, SystemClock.elapsedRealtime());
++        // 与 schedule() 一致：Eta 内置场景不再续排闹钟。
++        if (c != null) cancel(c);
+     }
+     private static boolean request(Context c, long now) {
+         try {

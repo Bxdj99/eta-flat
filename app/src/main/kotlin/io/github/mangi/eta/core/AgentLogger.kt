@@ -28,6 +28,7 @@ internal object AndroidAgentLogger : AgentLogger {
 
     override fun warn(message: String) {
         Log.w(ModuleConfig.TAG, message)
+        CrashReportStore.recordBreadcrumb("W", message)
     }
 
     fun warnThrottled(
@@ -43,8 +44,10 @@ internal object AndroidAgentLogger : AgentLogger {
     override fun error(message: String, throwable: Throwable?) {
         if (throwable == null) {
             Log.e(ModuleConfig.TAG, message)
+            CrashReportStore.recordBreadcrumb("E", message)
         } else {
             Log.e(ModuleConfig.TAG, message, throwable)
+            CrashReportStore.recordBreadcrumb("E", "$message (${throwable.safeLogType()})")
         }
     }
 

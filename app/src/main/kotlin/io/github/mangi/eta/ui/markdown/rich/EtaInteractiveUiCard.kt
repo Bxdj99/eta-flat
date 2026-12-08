@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -36,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +48,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.markdown.MarkdownStyle
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -92,8 +96,13 @@ internal fun EtaInteractiveUiCard(
         }
     }
 
+    val hasSubmittableControls = remember(spec.controls) {
+        spec.controls.any { it.kind != UiControlKind.Link }
+    }
     val missingRequired = spec.controls.any { control ->
-        control.required && answers[control.id].orEmpty().none { it.isNotBlank() }
+        control.kind != UiControlKind.Link &&
+            control.required &&
+            answers[control.id].orEmpty().none { it.isNotBlank() }
     }
 
     val cardShape = RoundedCornerShape(14.dp)
@@ -155,72 +164,74 @@ internal fun EtaInteractiveUiCard(
         val submitLabel = spec.submitLabel?.takeIf { it.isNotBlank() }
             ?: stringResource(R.string.rich_ui_submit_send)
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.rich_ui_reset),
-                style = MiuixTheme.textStyles.footnote2.copy(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = style.secondaryColor,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable {
-                        answers.clear()
-                        seedAnswers(spec, answers)
-                    }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            )
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            if (host != null) {
-                val summary = RichInteractionFormatter.formatFormSubmission(spec, answers)
-                val canSubmit = !missingRequired && summary.isNotBlank()
+        if (hasSubmittableControls) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
-                    text = stringResource(R.string.rich_ui_fill_input),
+                    text = stringResource(R.string.rich_ui_reset),
                     style = MiuixTheme.textStyles.footnote2.copy(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                    color = if (summary.isNotBlank()) style.textColor else style.markerColor,
+                    color = style.secondaryColor,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .border(0.5.dp, style.subtleBorderColor, CircleShape)
-                        .clickable(enabled = summary.isNotBlank()) {
-                            host.onFillInput(summary)
+                        .clickable {
+                            answers.clear()
+                            seedAnswers(spec, answers)
                         }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
 
-                Text(
-                    text = submitLabel,
-                    style = MiuixTheme.textStyles.footnote2.copy(
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = if (!canSubmit) style.markerColor else style.codeBackground,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            if (!canSubmit) style.quoteBackground else style.strongColor,
-                        )
-                        .clickable(enabled = canSubmit) {
-                            host.formStateStore.markSubmitted(
-                                formKey,
-                                SubmittedFormRecord(
-                                    values = answers.mapValues { (_, v) -> v.toList() },
-                                    summaryText = summary,
-                                ),
+                Spacer(modifier = Modifier.weight(1f))
+
+                if (host != null) {
+                    val summary = RichInteractionFormatter.formatFormSubmission(spec, answers)
+                    val canSubmit = !missingRequired && summary.isNotBlank()
+                    Text(
+                        text = stringResource(R.string.rich_ui_fill_input),
+                        style = MiuixTheme.textStyles.footnote2.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = if (summary.isNotBlank()) style.textColor else style.markerColor,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .border(0.5.dp, style.subtleBorderColor, CircleShape)
+                            .clickable(enabled = summary.isNotBlank()) {
+                                host.onFillInput(summary)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+
+                    Text(
+                        text = submitLabel,
+                        style = MiuixTheme.textStyles.footnote2.copy(
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = if (!canSubmit) style.markerColor else style.codeBackground,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (!canSubmit) style.quoteBackground else style.strongColor,
                             )
-                            host.onSendPrompt(summary)
-                        }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                )
+                            .clickable(enabled = canSubmit) {
+                                host.formStateStore.markSubmitted(
+                                    formKey,
+                                    SubmittedFormRecord(
+                                        values = answers.mapValues { (_, v) -> v.toList() },
+                                        summaryText = summary,
+                                    ),
+                                )
+                                host.onSendPrompt(summary)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
             }
         }
     }
@@ -405,7 +416,59 @@ private fun ControlSection(
                 style = style,
                 onValueChange = { text -> onValueChange(listOf(text)) },
             )
+            UiControlKind.Link -> LinkActionRow(
+                control = control,
+                style = style,
+            )
         }
+    }
+}
+
+@Composable
+private fun LinkActionRow(
+    control: UiControlSpec,
+    style: MarkdownStyle,
+) {
+    val uriHandler = LocalUriHandler.current
+    val targetUrl = control.url ?: return
+    val actionLabel = control.buttonText ?: stringResource(R.string.link_confirm_open_app)
+    val accent = MiuixTheme.colorScheme.primary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = 0.12f))
+            .border(0.5.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+            .clickable { uriHandler.openUri(targetUrl) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = actionLabel,
+            style = MiuixTheme.textStyles.footnote1.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = targetUrl,
+            style = MiuixTheme.textStyles.footnote2.copy(fontSize = 11.sp),
+            color = style.secondaryColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1.4f),
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -709,6 +772,7 @@ private fun seedAnswers(spec: InteractiveUiSpec, into: MutableMap<String, List<S
             UiControlKind.TextInput -> {
                 control.defaultValue?.takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty()
             }
+            UiControlKind.Link -> emptyList()
         }
         if (seeded.isNotEmpty()) into[control.id] = seeded
     }

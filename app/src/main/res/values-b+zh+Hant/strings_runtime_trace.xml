@@ -735,4 +735,10 @@
     <string name="runtime_err_image_open_local">無法開啟本機圖片</string>
     <string name="runtime_err_image_ref_unreadable">圖片參照無法讀取</string>
     <string name="runtime_err_image_inline_unsupported">不支援的內嵌圖片格式</string>
+    <string name="trace_arg_image_search">搜尋圖片</string>
+    <string name="trace_res_image_search_failed">圖片搜尋失敗</string>
+    <plurals name="trace_res_image_search_found">
+        <item quantity="one">找到 %1$d 張圖片</item>
+        <item quantity="other">找到 %1$d 張圖片</item>
+    </plurals>
 </resources>

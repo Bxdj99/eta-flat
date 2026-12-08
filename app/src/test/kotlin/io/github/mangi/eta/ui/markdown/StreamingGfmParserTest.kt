@@ -181,6 +181,83 @@ class StreamingGfmParserTest {
         assertEquals(listOf("https://example.com/docs"), originalParagraph.text.linkUrls())
     }
 
+    @Test
+    fun supportsCustomAppSchemesAndBareLinksWhileBlockingDangerousSchemes() {
+        val content = """
+            [拼多多取件码](pinduoduo://com.xunmeng.pinduoduo/mdkd/package)
+            直达：alipays://platformapi/startapp?appId=20000067。
+            [危险](javascript:alert(1))
+            [本地](file:///etc/passwd)
+        """.trimIndent()
+        val snapshot = StreamingGfmParserSession().parse(content, isComplete = true)
+        val urls = snapshot.document.blocks
+            .filterIsInstance<MarkdownParagraph>()
+            .flatMap { it.text.linkUrls() }
+
+        assertTrue("pinduoduo://com.xunmeng.pinduoduo/mdkd/package" in urls)
+        assertTrue("alipays://platformapi/startapp?appId=20000067" in urls)
+        assertFalse(urls.any { it.startsWith("javascript:") || it.startsWith("file:") })
+    }
+
+    @Test
+    fun parsesEtaUiLinkControl() {
+        val content = """
+            ```eta-ui
+            {
+              "title": "快捷跳转",
+              "controls": [
+                {
+                  "type": "link",
+                  "label": "多多买菜取件码",
+                  "url": "pinduoduo://com.xunmeng.pinduoduo/mdkd/package",
+                  "buttonText": "打开拼多多"
+                }
+              ]
+            }
+            ```
+        """.trimIndent()
+        val snapshot = StreamingGfmParserSession().parse(content, isComplete = true)
+        val ui = snapshot.document.blocks.single() as MarkdownInteractiveUi
+        val ctrl = ui.spec.controls.single()
+        assertEquals(io.github.mangi.eta.ui.markdown.rich.UiControlKind.Link, ctrl.kind)
+        assertEquals("pinduoduo://com.xunmeng.pinduoduo/mdkd/package", ctrl.url)
+        assertEquals("打开拼多多", ctrl.buttonText)
+    }
+
+    @Test
+    fun parsesEtaGalleryStackWithMetadataAndFallback() {
+        val content = """
+            ```eta-gallery
+            {
+              "title": "Pixiv 搜图",
+              "subtitle": "「初音ミク」",
+              "badge": "热门预览",
+              "layout": "stack",
+              "items": [
+                {
+                  "url": "https://i.pximg.net/img-master/img/1_p0.jpg",
+                  "fallback_url": "https://tse1.mm.bing.net/th?id=1",
+                  "referer": "https://www.pixiv.net/",
+                  "title": "Miku - 12th",
+                  "author": "ATDAN-",
+                  "meta": "♥ 8.3w"
+                }
+              ]
+            }
+            ```
+        """.trimIndent()
+        val snapshot = StreamingGfmParserSession().parse(content, isComplete = true)
+        val gallery = snapshot.document.blocks.single() as MarkdownImageGrid
+        assertEquals(io.github.mangi.eta.ui.markdown.rich.ImageGalleryLayout.Stack, gallery.spec.layout)
+        assertEquals("「初音ミク」", gallery.spec.subtitle)
+        assertEquals("热门预览", gallery.spec.badge)
+        val item = gallery.spec.items.single()
+        assertEquals("ATDAN-", item.author)
+        assertEquals("♥ 8.3w", item.meta)
+        assertEquals("https://www.pixiv.net/", item.referer)
+        assertEquals("https://tse1.mm.bing.net/th?id=1", item.fallbackUrl)
+    }
+
     private fun AnnotatedString.hasSpanCovering(
         substring: String,
         predicate: (SpanStyle) -> Boolean,

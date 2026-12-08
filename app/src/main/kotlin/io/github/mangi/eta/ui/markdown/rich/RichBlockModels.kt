@@ -65,12 +65,25 @@ internal data class ChartBlockSpec(
     val slices: List<ChartDataPoint> = emptyList(),
 )
 
+@Serializable
+internal enum class ImageGalleryLayout {
+    Auto,
+    Grid,
+    Stack,
+}
+
 @Immutable
 @Serializable
 internal data class ImageGridItemSpec(
     val url: String,
     val caption: String? = null,
     val aspectRatio: Float? = null,
+    val title: String? = null,
+    val author: String? = null,
+    val meta: String? = null,
+    val referer: String? = null,
+    val fallbackUrl: String? = null,
+    val sourceUrl: String? = null,
 )
 
 @Immutable
@@ -78,6 +91,9 @@ internal data class ImageGridItemSpec(
 internal data class ImageGridSpec(
     val title: String? = null,
     val items: List<ImageGridItemSpec>,
+    val layout: ImageGalleryLayout = ImageGalleryLayout.Auto,
+    val subtitle: String? = null,
+    val badge: String? = null,
 )
 
 @Serializable
@@ -164,6 +180,7 @@ internal enum class UiControlKind {
     Segmented,
     Slider,
     TextInput,
+    Link,
 }
 
 @Immutable
@@ -191,6 +208,8 @@ internal data class UiControlSpec(
     val unit: String? = null,
     val placeholder: String? = null,
     val multiline: Boolean = false,
+    val url: String? = null,
+    val buttonText: String? = null,
 )
 
 @Immutable

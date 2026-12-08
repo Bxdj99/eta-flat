@@ -2,8 +2,11 @@ package io.github.mangi.eta.ui.components.chat
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.webkit.CookieManager
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import io.github.mangi.eta.agent.web.PublicImageSearch
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -17,11 +20,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * 聊天图片网络加载器：基于项目已有 OkHttp 客户端提供内存采样 + 磁盘缓存。
- * 仅允许 http/https 链接，单图限制 10 MiB、磁盘缓存上限约 64 MiB。
+ * 聊天图片网络加载器：基于 OkHttp + ImageDecoder 提供防盗链 Referer 映射、
+ * 内置浏览器登录态 Cookie 复用、缩略图 fallback 自动降级与磁盘缓存（64 MiB 上限）。
  */
 internal object ChatNetworkImageLoader {
-    private const val MAX_IMAGE_BYTES = 10L * 1024L * 1024L
+    private const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L
     private const val MAX_DISK_CACHE_BYTES = 64L * 1024L * 1024L
     private const val CACHE_DIR_NAME = "chat_net_images"
     private const val BROWSER_USER_AGENT =
@@ -48,6 +51,8 @@ internal object ChatNetworkImageLoader {
         context: Context,
         url: String,
         forceRefresh: Boolean = false,
+        referer: String? = null,
+        fallbackUrl: String? = null,
     ): File? = withContext(Dispatchers.IO) {
         if (!isHttpUrl(url)) return@withContext null
         val cacheDir = File(context.applicationContext.cacheDir, CACHE_DIR_NAME).apply { mkdirs() }
@@ -62,7 +67,17 @@ internal object ChatNetworkImageLoader {
             cacheFile.delete()
         }
 
-        downloadToFile(url, cacheFile, cacheDir, forceRefresh)
+        val primary = downloadToFile(url, cacheFile, cacheDir, forceRefresh, referer)
+        if (primary != null) return@withContext primary
+
+        val cleanFallback = fallbackUrl?.trim()?.takeIf { it.isNotEmpty() && it != url && isHttpUrl(it) }
+            ?: return@withContext null
+        val fallbackFile = File(cacheDir, sha256Hex(cleanFallback))
+        if (!forceRefresh && fallbackFile.isFile && fallbackFile.length() > 0L && isDecodableImage(fallbackFile)) {
+            fallbackFile.setLastModified(System.currentTimeMillis())
+            return@withContext fallbackFile
+        }
+        downloadToFile(cleanFallback, fallbackFile, cacheDir, forceRefresh, referer)
     }
 
     suspend fun loadBitmap(
@@ -70,8 +85,16 @@ internal object ChatNetworkImageLoader {
         url: String,
         maxDimensionPx: Int = 1600,
         forceRefresh: Boolean = false,
+        referer: String? = null,
+        fallbackUrl: String? = null,
     ): ImageBitmap? = withContext(Dispatchers.IO) {
-        val file = ensureCachedFile(context, url, forceRefresh) ?: return@withContext null
+        val file = ensureCachedFile(
+            context = context,
+            url = url,
+            forceRefresh = forceRefresh,
+            referer = referer,
+            fallbackUrl = fallbackUrl,
+        ) ?: return@withContext null
         decodeSampledFile(file, maxDimensionPx)
     }
 
@@ -80,24 +103,40 @@ internal object ChatNetworkImageLoader {
         targetFile: File,
         cacheDir: File,
         forceRefresh: Boolean,
+        explicitReferer: String?,
     ): File? = diskMutex.withLock {
         if (!forceRefresh && targetFile.isFile && targetFile.length() > 0L) {
             return@withLock targetFile
         }
         val tempFile = File(cacheDir, "${targetFile.name}.tmp")
-        var status = executeDownload(url = url, referer = null, tempFile = tempFile)
-        if (status in setOf(401, 403, 406)) {
-            val originReferer = url.toHttpUrlOrNull()?.let { httpUrl ->
-                "${httpUrl.scheme}://${httpUrl.host}/"
+        val inferredReferer = PublicImageSearch.inferReferer(url, explicitReferer)
+        val originReferer = url.toHttpUrlOrNull()?.let { httpUrl -> "${httpUrl.scheme}://${httpUrl.host}/" }
+        val refererCandidates = buildList {
+            explicitReferer?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            inferredReferer?.let(::add)
+            add(null)
+            originReferer?.let(::add)
+        }.distinct()
+
+        var valid = false
+        for (candidateReferer in refererCandidates) {
+            tempFile.delete()
+            val status = executeDownload(
+                url = url,
+                referer = candidateReferer,
+                cookieHeader = resolveCookieHeader(url, candidateReferer),
+                tempFile = tempFile,
+            )
+            if (status in 200..299 && tempFile.isFile && isDecodableImage(tempFile)) {
+                valid = true
+                break
             }
-            if (!originReferer.isNullOrBlank()) {
-                tempFile.delete()
-                status = executeDownload(url = url, referer = originReferer, tempFile = tempFile)
+            if (status !in setOf(401, 403, 406, -1)) {
+                break
             }
         }
 
-        val validImage = status in 200..299 && tempFile.isFile && isDecodableImage(tempFile)
-        if (!validImage) {
+        if (!valid) {
             tempFile.delete()
             return@withLock null
         }
@@ -111,9 +150,18 @@ internal object ChatNetworkImageLoader {
         targetFile
     }
 
+    private fun resolveCookieHeader(imageUrl: String, referer: String?): String? = runCatching {
+        val cm = CookieManager.getInstance()
+        val imageCookie = cm.getCookie(imageUrl)?.trim().orEmpty()
+        if (imageCookie.isNotEmpty()) return@runCatching imageCookie
+        val refCookie = referer?.let { cm.getCookie(it)?.trim() }.orEmpty()
+        refCookie.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
     private fun executeDownload(
         url: String,
         referer: String?,
+        cookieHeader: String?,
         tempFile: File,
     ): Int = runCatching {
         val builder = Request.Builder()
@@ -123,6 +171,9 @@ internal object ChatNetworkImageLoader {
             .header("Accept-Language", ACCEPT_LANGUAGE_HEADER)
         if (!referer.isNullOrBlank()) {
             builder.header("Referer", referer)
+        }
+        if (!cookieHeader.isNullOrBlank()) {
+            builder.header("Cookie", cookieHeader)
         }
         client.newCall(builder.build()).execute().use { response ->
             val code = response.code
@@ -148,10 +199,16 @@ internal object ChatNetworkImageLoader {
         }
     }.getOrDefault(-1)
 
-    private fun isDecodableImage(file: File): Boolean = runCatching {
+    internal fun isDecodableImage(file: File): Boolean = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
-        bounds.outWidth > 0 && bounds.outHeight > 0
+        if (bounds.outWidth > 0 && bounds.outHeight > 0) return@runCatching true
+        val src = ImageDecoder.createSource(file)
+        var ok = false
+        ImageDecoder.decodeDrawable(src) { _, info, _ ->
+            ok = info.size.width > 0 && info.size.height > 0
+        }
+        ok
     }.getOrDefault(false)
 
     private fun trimDiskCacheLocked(cacheDir: File) {
@@ -168,24 +225,41 @@ internal object ChatNetworkImageLoader {
         }
     }
 
-    private fun decodeSampledFile(file: File, maxDimensionPx: Int): ImageBitmap? = runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        val w = bounds.outWidth
-        val h = bounds.outHeight
-        if (w <= 0 || h <= 0) return null
-        var sample = 1
+    internal fun decodeSampledFile(file: File, maxDimensionPx: Int): ImageBitmap? {
         val limit = maxDimensionPx.coerceAtLeast(256)
-        while ((w / sample) > limit || (h / sample) > limit) {
-            sample *= 2
+        runCatching {
+            val source = ImageDecoder.createSource(file)
+            return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val w = info.size.width
+                val h = info.size.height
+                if (w > limit || h > limit) {
+                    val scale = minOf(limit.toFloat() / w.coerceAtLeast(1), limit.toFloat() / h.coerceAtLeast(1))
+                    decoder.setTargetSize(
+                        (w * scale).toInt().coerceAtLeast(1),
+                        (h * scale).toInt().coerceAtLeast(1),
+                    )
+                }
+            }.asImageBitmap()
         }
-        BitmapFactory.decodeFile(
-            file.absolutePath,
-            BitmapFactory.Options().apply { inSampleSize = sample },
-        )?.asImageBitmap()
-    }.getOrNull()
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val w = bounds.outWidth
+            val h = bounds.outHeight
+            if (w <= 0 || h <= 0) return null
+            var sample = 1
+            while ((w / sample) > limit || (h / sample) > limit) {
+                sample *= 2
+            }
+            BitmapFactory.decodeFile(
+                file.absolutePath,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            )?.asImageBitmap()
+        }.getOrNull()
+    }
 
-    private fun sha256Hex(value: String): String {
+    internal fun sha256Hex(value: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
         return buildString(digest.size * 2) {
             for (byte in digest) {

@@ -1,0 +1,185 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 77ad2b35..3a67533c 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -250,6 +250,10 @@ dependencies {
+     // Coroutines：显式引入，避免依赖传递版本不确定
+     implementation(libs.kotlinx.coroutines.android)
+ 
++    // All in 网关（内置）：内嵌 HTTP 服务器 + zstd 压缩
++    implementation("org.nanohttpd:nanohttpd:2.3.1")
++    implementation("com.github.luben:zstd-jni:1.5.7-28@aar")
++
+     testImplementation(libs.junit)
+     testImplementation(libs.json)
+     testImplementation(libs.room.testing)
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index ca8edfd5..5a8ed3af 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -2,6 +2,7 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools">
+ 
++    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+     <uses-permission android:name="android.permission.READ_ASSIST_STRUCTURE_SCREEN_CONTENT" />
+@@ -220,6 +221,33 @@
+                 android:name="android.support.FILE_PROVIDER_PATHS"
+                 android:resource="@xml/eta_file_paths" />
+         </provider>
++
++        <!-- All in 内置网关（合并自 com.gaeul.allin 的 GatewayService） -->
++        <service
++            android:name="com.gaeul.allin.GatewayService"
++            android:exported="false"
++            android:stopWithTask="false"
++            android:foregroundServiceType="dataSync|specialUse">
++            <property
++                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
++                android:value="User-enabled persistent local HTTP AI gateway serving requests from this app's agent runtime to local model providers; keeps the listener available until the user turns the gateway off." />
++        </service>
++
++
++        <!-- All in 面板（内置，WebView 壳 + 登录页） -->
++        <activity
++            android:name="com.gaeul.allin.MainActivity"
++            android:label="All In 网关"
++            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
++            android:exported="false"
++            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
++
++        <activity
++            android:name="com.gaeul.allin.LoginActivity"
++            android:label="All In 登录"
++            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
++            android:exported="false" />
++
+     </application>
+ 
+ </manifest>
+diff --git a/app/src/main/kotlin/io/github/mangi/eta/EtaApp.kt b/app/src/main/kotlin/io/github/mangi/eta/EtaApp.kt
+index 13bf82d8..2eafe852 100644
+--- a/app/src/main/kotlin/io/github/mangi/eta/EtaApp.kt
++++ b/app/src/main/kotlin/io/github/mangi/eta/EtaApp.kt
+@@ -36,6 +36,21 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
+         }
+         container = AppContainer(this).also(AppContainer::initialize)
+         XposedServiceHelper.registerListener(this)
++        startEmbeddedGateway()
++    }
++
++    /**
++     * 内置 All In 网关：随 Eta 主进程启动自动拉起。
++     *
++     * 网关是前台服务，跑在本进程内，生命周期跟随 Eta；Eta 的保活即网关的保活，
++     * 因此不再引入 All In 原有的独立保活组件。启动失败不得影响 Eta 主流程。
++     */
++    private fun startEmbeddedGateway() {
++        runCatching {
++            com.gaeul.allin.GatewayService.requestHealthCheck(this, "eta_app_start")
++        }.onFailure {
++            android.util.Log.w("EtaGateway", "embedded gateway auto start failed: ${it.javaClass.simpleName}")
++        }
+     }
+ 
+     override fun onTrimMemory(level: Int) {
+diff --git a/app/src/main/kotlin/io/github/mangi/eta/agent/model/provider/AgentModelClient.kt b/app/src/main/kotlin/io/github/mangi/eta/agent/model/provider/AgentModelClient.kt
+index 7de5e86d..2b859386 100644
+--- a/app/src/main/kotlin/io/github/mangi/eta/agent/model/provider/AgentModelClient.kt
++++ b/app/src/main/kotlin/io/github/mangi/eta/agent/model/provider/AgentModelClient.kt
+@@ -379,7 +379,7 @@ internal object AgentModelClient {
+         val vertexProject: String = "",
+         val vertexLocation: String = GeminiProviderSetting.DEFAULT_VERTEX_LOCATION,
+         val hostedWebSearchEnabled: Boolean = false,
+-        val terminalTools: Boolean = false,
++        val terminalTools: Boolean = true,
+         val browserTools: Boolean = true,
+         val deviceDirectTools: Boolean = true,
+         val deviceSensitiveReadTools: Boolean = false,
+diff --git a/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt b/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt
+index eac3dea4..f00f3e85 100644
+--- a/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt
++++ b/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt
+@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.rounded.MenuBook
+ import androidx.compose.material.icons.rounded.AccessibilityNew
+ import androidx.compose.material.icons.rounded.AccountTree
++import androidx.compose.material.icons.rounded.SettingsEthernet
+ import androidx.compose.material.icons.rounded.AutoAwesome
+ import androidx.compose.material.icons.rounded.BrightnessHigh
+ import androidx.compose.material.icons.rounded.BugReport
+@@ -76,6 +77,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.dp
+@@ -536,6 +538,7 @@ private fun SettingsPageContent(
+     val skillsTitle = stringResource(R.string.route_skills)
+     val pluginsTitle = stringResource(R.string.route_plugins)
+     val mcpTitle = stringResource(R.string.route_mcp_servers)
++    val allinGatewayTitle = stringResource(R.string.allin_gateway_entry)
+     val subagentsTitle = stringResource(R.string.ui_misc_route_subagents)
+     val charactersTitle = stringResource(R.string.conversation_dock_characters)
+     val scheduledTasksTitle = stringResource(R.string.route_scheduled_tasks)
+@@ -681,6 +684,26 @@ private fun SettingsPageContent(
+                             onClick = { onNavigate(AppRoute.McpServers) },
+                         )
+                     },
++                    SettingsRowSpec(listOf(allinGatewayTitle)) {
++                        val gatewayContext = LocalContext.current
++                        ArrowPreference(
++                            title = allinGatewayTitle,
++                            startAction = { SettingsIcon(Icons.Rounded.SettingsEthernet) },
++                            onClick = {
++                                runCatching {
++                                    gatewayContext.startActivity(
++                                        android.content.Intent().apply {
++                                            setClassName(
++                                                gatewayContext.packageName,
++                                                "com.gaeul.allin.MainActivity",
++                                            )
++                                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
++                                        },
++                                    )
++                                }
++                            },
++                        )
++                    },
+                     SettingsRowSpec(listOf(subagentsTitle)) {
+                         ArrowPreference(
+                             title = subagentsTitle,
+diff --git a/app/src/main/res/drawable/allin_ic_tile_gateway.xml b/app/src/main/res/drawable/allin_ic_tile_gateway.xml
+new file mode 100644
+index 00000000..e859e859
+--- /dev/null
++++ b/app/src/main/res/drawable/allin_ic_tile_gateway.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24"
++    android:tint="#FFFFFF">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M13,2L4.5,13.5H11.5L10.5,22L19.5,10.5H12.5L13,2Z" />
++</vector>
+diff --git a/app/src/main/res/values/allin_values.xml b/app/src/main/res/values/allin_values.xml
+new file mode 100644
+index 00000000..03122c4f
+--- /dev/null
++++ b/app/src/main/res/values/allin_values.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <color name="allin_ic_launcher_background">#FEFEFE</color>
++    <string name="allin_tile_gateway_label">All In 网关</string>
++    <string name="allin_keepalive_desc">仅用于为 All In 本地 HTTP 网关维持系统级防冻结保护。</string>
++    <string name="allin_gateway_entry">All In 网关</string>
++</resources>

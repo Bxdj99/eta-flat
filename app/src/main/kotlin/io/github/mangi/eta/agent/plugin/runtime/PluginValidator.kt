@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.plugin.runtime
 
 import io.github.mangi.eta.agent.plugin.js.PluginJsEngine
 import io.github.mangi.eta.agent.plugin.js.QuickJsPluginJsEngine
+import io.github.mangi.eta.agent.plugin.model.PluginAuthType
 import io.github.mangi.eta.agent.plugin.model.PluginManifest
 import io.github.mangi.eta.agent.plugin.model.PluginManifestParser
 import io.github.mangi.eta.agent.plugin.model.PluginPermission
@@ -172,6 +173,17 @@ internal class PluginValidator(
         }
         if (Regex("""\bEta\.tools\.register\b""").containsMatchIn(code) && PluginPermission.TOOLS_REGISTER !in manifest.permissions) {
             errors += "脚本使用了 Eta.tools.register，但 manifest.permissions 未声明 \"tools.register\""
+        }
+        if (manifest.auth != null && manifest.auth.type != PluginAuthType.NONE && PluginPermission.AUTH !in manifest.permissions) {
+            errors += "manifest.json 声明了 auth 鉴权能力，但 permissions 未声明 \"auth\""
+        }
+        if ((Regex("""\bEta\.auth\.""").containsMatchIn(code) || Regex("""\buseAuth\s*:\s*true\b""").containsMatchIn(code)) &&
+            PluginPermission.AUTH !in manifest.permissions
+        ) {
+            errors += "脚本使用了账号鉴权能力（Eta.auth.* 或 useAuth: true），但 manifest.permissions 未声明 \"auth\""
+        }
+        if (Regex("""\bEta\.http\.download\b""").containsMatchIn(code) && PluginPermission.FS !in manifest.permissions) {
+            errors += "脚本使用了 Eta.http.download，但 manifest.permissions 未声明 \"fs\""
         }
         if (Regex("""\bEta\.http\.""").containsMatchIn(code)) {
             val hasPublic = PluginPermission.NETWORK in manifest.permissions

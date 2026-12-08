@@ -48,6 +48,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun AgentBrowserScreen(
     session: AgentBrowserSession,
     onBack: () -> Unit,
+    initialUrl: String? = null,
+    initialDesktopMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -60,6 +62,27 @@ internal fun AgentBrowserScreen(
     var addressFocused by remember(session) { mutableStateOf(false) }
     var actionPending by remember(session) { mutableStateOf(false) }
     var showClearDataDialog by remember { mutableStateOf(false) }
+    var initialUrlDispatched by remember(session, initialUrl) { mutableStateOf(false) }
+
+    LaunchedEffect(session, initialUrl, initialDesktopMode) {
+        val target = initialUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (target != null && !initialUrlDispatched) {
+            initialUrlDispatched = true
+            try {
+                withContext(Dispatchers.IO) {
+                    session.navigateFromUser(
+                        context = context.applicationContext,
+                        url = target,
+                        desktopMode = initialDesktopMode,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                AndroidAgentLogger.warn("Browser initial URL navigation failed: type=${failure.safeLogType()}")
+            }
+        }
+    }
 
     // 编辑期间不覆盖用户输入；非编辑态仅显示域名，进入编辑时还原完整地址。
     LaunchedEffect(address, addressFocused) {
@@ -141,6 +164,13 @@ internal fun AgentBrowserScreen(
                     } catch (_: android.content.ActivityNotFoundException) {
                         Toast.makeText(context, noExternalAppMessage, Toast.LENGTH_SHORT).show()
                     }
+                }
+            },
+            onToggleDesktopMode = {
+                focusManager.clearFocus()
+                keyboard?.hide()
+                launchBrowserAction {
+                    session.setDesktopModeFromUser(context.applicationContext, !snapshot.isDesktopMode)
                 }
             },
             onClosePage = {

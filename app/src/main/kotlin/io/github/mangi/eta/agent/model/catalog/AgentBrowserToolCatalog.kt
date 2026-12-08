@@ -44,6 +44,12 @@ internal object AgentBrowserToolCatalog {
                                     .put("description", "navigate 要访问的 URL。")
                             )
                             .put(
+                                "desktop_mode",
+                                JSONObject()
+                                    .put("type", "boolean")
+                                    .put("description", "navigate 时是否切换为 PC 桌面版 User-Agent 与宽视口。遇到小红书、微博、知乎等在移动端引导打开 App 的网页时建议设为 true。")
+                            )
+                            .put(
                                 "selector",
                                 JSONObject()
                                     .put("type", "string")

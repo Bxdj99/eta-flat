@@ -86,7 +86,9 @@ internal object VirtualDisplaySystemHooks {
             val args = chain.args.toMutableList()
             val config = args.getOrNull(0) as? VirtualDisplayConfig
             val packageName = args.getOrNull(3) as? String
-            val isEta = (packageName == ModuleConfig.ETA_PACKAGE || packageName == "android") &&
+            val isEta = (packageName == ModuleConfig.CURRENT_ETA_PACKAGE ||
+                packageName == ModuleConfig.ETA_PACKAGE ||
+                packageName == "android") &&
                 config != null &&
                 config.name == CanvasRoutingPolicy.VIRTUAL_DISPLAY_NAME
             if (!isEta) {
@@ -226,7 +228,7 @@ internal object VirtualDisplaySystemHooks {
             val callingUid = Binder.getCallingUid()
             val isEtaCaller = context != null && runCatching {
                 context.packageManager.getPackagesForUid(callingUid)
-                    ?.any { it == ModuleConfig.ETA_PACKAGE } == true
+                    ?.any { it == ModuleConfig.CURRENT_ETA_PACKAGE || it == ModuleConfig.ETA_PACKAGE } == true
             }.getOrDefault(false)
             if (!isEtaCaller) {
                 return@intercept chain.proceed()

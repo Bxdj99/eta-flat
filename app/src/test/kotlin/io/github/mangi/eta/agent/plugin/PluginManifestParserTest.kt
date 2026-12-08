@@ -83,4 +83,75 @@ class PluginManifestParserTest {
         assertNotNull(result.manifest)
         assertTrue(result.warnings.any { it.contains("prompt_file") })
     }
+
+    @Test
+    fun parsesConnectorAuthWebLoginAndTokenSpecs() {
+        val webLoginRaw = """
+            {
+              "schema_version": 1,
+              "id": "com.eta.connector.demo",
+              "name": "Demo Site",
+              "category": "connector",
+              "builtin": true,
+              "entry": "main.js",
+              "permissions": ["network", "tools.register", "auth"],
+              "auth": {
+                "type": "web_login",
+                "login_url": "https://example.com/login",
+                "cookie_domains": [".example.com", "cdn.example.com"],
+                "check_cookie": "sid",
+                "desktop_mode": true,
+                "hint": "请登录"
+              }
+            }
+        """.trimIndent()
+
+        val webRes = PluginManifestParser.parse(webLoginRaw)
+        assertTrue("Unexpected errors: ${webRes.errors}", webRes.isSuccess)
+        val webManifest = webRes.manifest!!
+        assertEquals("connector", webManifest.category)
+        assertTrue(webManifest.builtin)
+        assertEquals(PluginAuthType.WEB_LOGIN, webManifest.auth?.type)
+        assertEquals(listOf("example.com", "cdn.example.com"), webManifest.auth?.cookieDomains)
+        assertEquals("sid", webManifest.auth?.checkCookie)
+        assertTrue(webManifest.auth?.desktopMode == true)
+
+        val tokenRaw = """
+            {
+              "schema_version": 1,
+              "id": "com.eta.connector.token",
+              "name": "Token Site",
+              "category": "connector",
+              "entry": "main.js",
+              "permissions": ["network", "auth"],
+              "auth": {
+                "type": "token",
+                "fields": [
+                  { "key": "token", "label": "API Token", "placeholder": "pat_xxx", "secret": true, "required": true }
+                ]
+              }
+            }
+        """.trimIndent()
+        val tokenRes = PluginManifestParser.parse(tokenRaw)
+        assertTrue(tokenRes.isSuccess)
+        assertEquals(PluginAuthType.TOKEN, tokenRes.manifest?.auth?.type)
+        assertEquals(1, tokenRes.manifest?.auth?.fields?.size)
+
+        val badAuth = PluginManifestParser.parse(
+            """
+            {
+              "schema_version": 1,
+              "id": "com.eta.connector.bad",
+              "name": "Bad Auth",
+              "auth": {
+                "type": "web_login",
+                "login_url": "javascript:alert(1)",
+                "cookie_domains": ["https://bad/domain"]
+              }
+            }
+            """.trimIndent(),
+        )
+        assertFalse(badAuth.isSuccess)
+        assertTrue(badAuth.errors.size >= 2)
+    }
 }

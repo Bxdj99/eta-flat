@@ -735,4 +735,10 @@
     <string name="runtime_err_image_open_local">无法打开本地图片</string>
     <string name="runtime_err_image_ref_unreadable">图片引用不可读</string>
     <string name="runtime_err_image_inline_unsupported">不支持的内联图片格式</string>
+    <string name="trace_arg_image_search">搜索图片</string>
+    <string name="trace_res_image_search_failed">图片搜索失败</string>
+    <plurals name="trace_res_image_search_found">
+        <item quantity="one">找到 %1$d 张图片</item>
+        <item quantity="other">找到 %1$d 张图片</item>
+    </plurals>
 </resources>

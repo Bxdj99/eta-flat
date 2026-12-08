@@ -5,11 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import android.util.Base64
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.data.model.ProviderTypes
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -104,12 +107,32 @@ internal object AgentModelImageEncoder {
         budget: ModelImageBudget = ModelImageBudget.DEFAULT,
     ): AgentModelClient.ModelImage? {
         if (!file.isFile || file.length() <= 0L) return null
-        return encodeStreamForModel(
+        encodeStreamForModel(
             openStream = { file.inputStream() },
             source = source,
             mimeHint = mimeHint,
             budget = budget,
-        )
+        )?.let { return it }
+
+        val header = readHeaderMagic { file.inputStream() } ?: return null
+        if (!header.hasSupportedImageMagic()) return null
+        val (width, height) = decodeFileBoundsWithFallback(file) ?: return null
+        val target = targetSize(width, height, budget)
+        val decoded = decodeFileBitmapWithFallback(
+            file = file,
+            sampleSize = sampleSize(width, height, target),
+            target = target,
+        ) ?: return null
+        return try {
+            encodeBitmapWithinBudget(
+                bitmap = decoded,
+                source = source,
+                budget = budget,
+                flattenAlpha = true,
+            )
+        } finally {
+            if (!decoded.isRecycled) decoded.recycle()
+        }
     }
 
     /** 针对可 seek 的文件描述符（如跨进程传入的本地原图）直接流式采样解码，避免整图读入堆内存。 */
@@ -178,18 +201,35 @@ internal object AgentModelImageEncoder {
         context: Context,
         image: AgentModelClient.ModelImage,
     ): AgentModelClient.ModelImage? = runCatching {
-        val openStream = referenceStreamFactory(context, image.reference) ?: return@runCatching null
-        val bounds = inspectBounds(openStream, image.mimeType) ?: return@runCatching null
+        val localFile = resolveLocalFile(image.reference)
+        val openStream = referenceStreamFactory(context, image.reference) ?: run {
+            AndroidAgentLogger.warn("preview failed: stage=open_stream_null mime=${image.mimeType}")
+            return@runCatching null
+        }
+        val bounds = inspectBounds(openStream, image.mimeType) ?: localFile?.let { file ->
+            decodeFileBoundsWithFallback(file)?.let { (w, h) ->
+                ImageBounds(w, h, image.mimeType.normalizedAgentImageMimeType())
+            }
+        } ?: run {
+            AndroidAgentLogger.warn("preview failed: stage=bounds_null mime=${image.mimeType} bytes=${image.bytes}")
+            return@runCatching null
+        }
         val width = image.width?.takeIf { it > 0 } ?: bounds.width
         val height = image.height?.takeIf { it > 0 } ?: bounds.height
         val target = targetSize(width, height, previewBudget)
+        val sample = sampleSize(width, height, target)
         val options = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
-            inSampleSize = sampleSize(width, height, target)
+            inSampleSize = sample
         }
-        val decoded = openStream().use { input ->
+        val decoded = (openStream().use { input ->
             BitmapFactory.decodeStream(input, null, options)
-        } ?: return@runCatching null
+        } ?: localFile?.let { file ->
+            decodeFileBitmapWithFallback(file, sample, target)
+        }) ?: run {
+            AndroidAgentLogger.warn("preview failed: stage=decode_null w=$width h=$height mime=${image.mimeType}")
+            return@runCatching null
+        }
         try {
             encodeBitmapWithinBudget(
                 bitmap = decoded,
@@ -200,6 +240,8 @@ internal object AgentModelImageEncoder {
         } finally {
             if (!decoded.isRecycled) decoded.recycle()
         }
+    }.onFailure { throwable ->
+        AndroidAgentLogger.warn("preview failed: stage=exception type=${throwable.safeLogType()} mime=${image.mimeType}")
     }.getOrNull()
 
     internal fun encodeStreamForModel(
@@ -348,6 +390,64 @@ internal object AgentModelImageEncoder {
         }
     }
 
+    internal fun decodeFileBoundsWithFallback(file: File): Pair<Int, Int>? {
+        if (!file.isFile || file.length() <= 0L) return null
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, options)
+        if (options.outWidth > 0 && options.outHeight > 0) {
+            return options.outWidth to options.outHeight
+        }
+        return runCatching {
+            var width = 0
+            var height = 0
+            val source = ImageDecoder.createSource(file)
+            val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                width = info.size.width
+                height = info.size.height
+                if (width > 0 && height > 0) {
+                    decoder.setTargetSize(width.coerceAtMost(64), height.coerceAtMost(64))
+                }
+            }
+            if (!decoded.isRecycled) decoded.recycle()
+            if (width > 0 && height > 0) width to height else null
+        }.getOrNull()
+    }
+
+    private fun decodeFileBitmapWithFallback(
+        file: File,
+        sampleSize: Int,
+        target: TargetSize,
+    ): Bitmap? {
+        val options = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inSampleSize = sampleSize
+        }
+        BitmapFactory.decodeFile(file.absolutePath, options)?.let { return it }
+        return runCatching {
+            val source = ImageDecoder.createSource(file)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = true
+                if (info.size.width > target.width || info.size.height > target.height) {
+                    decoder.setTargetSize(target.width.coerceAtLeast(1), target.height.coerceAtLeast(1))
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun resolveLocalFile(reference: String): File? {
+        val trimmed = reference.trim()
+        if (trimmed.isBlank() || trimmed.startsWith("data:image/", ignoreCase = true)) return null
+        val uri = Uri.parse(trimmed)
+        val file = when (uri.scheme) {
+            "file" -> uri.path?.let(::File)
+            null, "" -> File(trimmed)
+            else -> null
+        } ?: return null
+        return file.takeIf(File::isFile)
+    }
+
     private fun readHeaderMagic(openStream: () -> InputStream): ByteArray? = openStream().use { input ->
         val header = ByteArray(HEADER_MAGIC_BYTES)
         var offset = 0
@@ -456,6 +556,7 @@ internal fun String.normalizedAgentImageMimeType(): String =
 
 internal fun ByteArray.hasSupportedImageMagic(): Boolean {
     if (size < 8) return false
+    if (this[0] == 'B'.code.toByte() && this[1] == 'M'.code.toByte()) return true
     if (this[0] == 0xFF.toByte() && this[1] == 0xD8.toByte()) return true
     if (
         this[0] == 0x89.toByte() && this[1] == 0x50.toByte() &&
@@ -484,7 +585,11 @@ internal fun ByteArray.hasSupportedImageMagic(): Boolean {
         this[6] == 'y'.code.toByte() && this[7] == 'p'.code.toByte()
     ) {
         val brand = String(this, 8, 4, Charsets.US_ASCII)
-        return brand in setOf("heic", "heix", "hevc", "hevx", "mif1", "msf1", "avif", "avis")
+        return brand in setOf(
+            "heic", "heix", "hevc", "hevx",
+            "heif", "heim", "heis", "hevm", "hevs", "miaf",
+            "mif1", "msf1", "avif", "avis",
+        )
     }
     return false
 }

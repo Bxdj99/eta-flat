@@ -22,56 +22,101 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.plugin.model.InstalledPluginRecord
+import io.github.mangi.eta.agent.plugin.model.PluginAuthType
 import io.github.mangi.eta.agent.plugin.model.PluginSurface
 import io.github.mangi.eta.ui.components.DialogActions
+import io.github.mangi.eta.ui.components.SecureTextField
 import io.github.mangi.eta.ui.components.StatusError
+import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.ui.components.StatusWarning
 import io.github.mangi.eta.ui.components.chat.shell.rememberFlatChatPalette
 import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.screens.settings.FlatSettingsGroupCard
 import io.github.mangi.eta.ui.screens.settings.FlatSettingsSectionHeader
 import io.github.mangi.eta.ui.screens.settings.FlatSettingsTopBar
+import io.github.mangi.eta.ui.state.PluginNoticeUi
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun PluginDetailScreen(
     record: InstalledPluginRecord?,
     storageBytes: Long,
+    authConnected: Boolean = false,
+    hasSavedTokenField: (String) -> Boolean = { false },
+    notice: PluginNoticeUi? = null,
+    onDismissNotice: () -> Unit = {},
     onBack: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onToggleSurface: (PluginSurface, Boolean) -> Unit,
     onOpenPanel: (String) -> Unit,
+    onOpenWebLogin: (String, Boolean) -> Unit = { _, _ -> },
+    onSaveTokenFields: (Map<String, String>) -> Unit = {},
+    onDisconnectAuth: () -> Unit = {},
     onAskAiFixPlugin: (InstalledPluginRecord) -> Unit,
     onUninstall: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberFlatChatPalette()
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var retainedNotice by remember { mutableStateOf(notice) }
+    if (notice != null) retainedNotice = notice
+
+    val activeNotice = notice ?: retainedNotice
+    GlassDialog(
+        show = notice != null,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = activeNotice?.title,
+        summary = activeNotice?.message,
+        onDismissRequest = onDismissNotice,
+        onDismissFinished = { if (notice == null) retainedNotice = null },
+    ) {
+        GlassDialogButton(
+            onClick = onDismissNotice,
+            role = if (activeNotice?.isError == true) GlassDialogButtonRole.Normal else GlassDialogButtonRole.Primary,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = "知道了", style = MiuixTheme.textStyles.button)
+        }
+    }
 
     if (record == null) {
         Column(
@@ -180,6 +225,236 @@ internal fun PluginDetailScreen(
                             style = MiuixTheme.textStyles.footnote1.copy(fontSize = 11.5.sp),
                             color = palette.textSecondary,
                         )
+                    }
+                }
+            }
+
+            val authSpec = record.manifest.auth
+            if (authSpec != null && authSpec.type != PluginAuthType.NONE) {
+                item(key = "auth-section") {
+                    FlatSettingsSectionHeader(stringResource(R.string.connector_account_section))
+                    FlatSettingsGroupCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val badgeColor = if (authConnected) StatusSuccess else StatusWarning
+                                val badgeLabel = if (authConnected) {
+                                    stringResource(R.string.connector_status_connected)
+                                } else if (authSpec.type == PluginAuthType.WEB_LOGIN) {
+                                    stringResource(R.string.connector_status_need_login)
+                                } else {
+                                    stringResource(R.string.connector_status_need_config)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(badgeColor.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = badgeLabel,
+                                        style = MiuixTheme.textStyles.footnote1.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = badgeColor,
+                                    )
+                                }
+                                Text(
+                                    text = if (authSpec.type == PluginAuthType.WEB_LOGIN) "内置浏览器登录态" else "Keystore 加密凭据",
+                                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
+                                    color = palette.textSecondary,
+                                )
+                            }
+
+                            if (authSpec.hint.isNotBlank()) {
+                                Text(
+                                    text = authSpec.hint,
+                                    style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
+                                    color = palette.textPrimary,
+                                )
+                            }
+
+                            if (authSpec.type == PluginAuthType.WEB_LOGIN) {
+                                if (authSpec.cookieDomains.isNotEmpty()) {
+                                    Text(
+                                        text = "${stringResource(R.string.connector_domain_whitelist_prefix)} ${authSpec.cookieDomains.joinToString(", ")}",
+                                        style = MiuixTheme.textStyles.footnote1.copy(fontSize = 11.5.sp),
+                                        color = palette.textSecondary,
+                                    )
+                                }
+                                val loginUrl = authSpec.loginUrl.orEmpty()
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(palette.accentBackground, RoundedCornerShape(14.dp))
+                                        .clickable(enabled = loginUrl.isNotEmpty()) { onOpenWebLogin(loginUrl, authSpec.desktopMode) }
+                                        .padding(vertical = 11.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Language,
+                                            contentDescription = null,
+                                            tint = palette.accentForeground,
+                                            modifier = Modifier.size(17.dp),
+                                        )
+                                        Text(
+                                            text = if (authConnected) {
+                                                stringResource(R.string.connector_relogin_browser)
+                                            } else {
+                                                stringResource(R.string.connector_open_browser_login)
+                                            },
+                                            style = MiuixTheme.textStyles.button.copy(
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            color = palette.accentForeground,
+                                        )
+                                    }
+                                }
+                                if (authConnected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(StatusError.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
+                                            .clickable { onDisconnectAuth() }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.LinkOff,
+                                                contentDescription = null,
+                                                tint = StatusError,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.connector_disconnect_btn),
+                                                style = MiuixTheme.textStyles.button.copy(
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                                color = StatusError,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (authSpec.type == PluginAuthType.TOKEN) {
+                                val fieldStates = authSpec.fields.associate { f ->
+                                    f.key to rememberTextFieldState("")
+                                }
+                                val visibilityMap = remember(record.manifest.id) { mutableStateMapOf<String, Boolean>() }
+
+                                authSpec.fields.forEach { field ->
+                                    val saved = hasSavedTokenField(field.key)
+                                    val fieldState = fieldStates.getValue(field.key)
+                                    val labelText = if (saved) {
+                                        "${field.label}（已加密保存，输入新值可覆盖）"
+                                    } else {
+                                        field.label
+                                    }
+                                    if (field.secret) {
+                                        val isVisible = visibilityMap[field.key] == true
+                                        SecureTextField(
+                                            state = fieldState,
+                                            label = labelText,
+                                            visible = isVisible,
+                                            trailingIcon = {
+                                                IconButton(onClick = { visibilityMap[field.key] = !isVisible }) {
+                                                    Icon(
+                                                        imageVector = if (isVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                                        contentDescription = null,
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    } else {
+                                        TextField(
+                                            state = fieldState,
+                                            lineLimits = TextFieldLineLimits.SingleLine,
+                                            label = labelText,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                    if (field.placeholder.isNotBlank()) {
+                                        Text(
+                                            text = "格式参考：${field.placeholder}",
+                                            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 11.5.sp),
+                                            color = palette.textSecondary,
+                                        )
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(palette.accentBackground, RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            val payload = linkedMapOf<String, String>()
+                                            fieldStates.forEach { (k, st) ->
+                                                val v = st.text.toString().trim()
+                                                if (v.isNotEmpty()) {
+                                                    payload[k] = v
+                                                }
+                                            }
+                                            if (payload.isNotEmpty()) {
+                                                onSaveTokenFields(payload)
+                                                fieldStates.values.forEach { it.clearText() }
+                                            }
+                                        }
+                                        .padding(vertical = 11.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.connector_save_token),
+                                        style = MiuixTheme.textStyles.button.copy(
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                        color = palette.accentForeground,
+                                    )
+                                }
+
+                                if (authConnected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(StatusError.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
+                                            .clickable { onDisconnectAuth() }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.connector_disconnect_btn),
+                                            style = MiuixTheme.textStyles.button.copy(
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            color = StatusError,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -12,6 +12,7 @@ internal object PluginManifestParser {
     private const val MAX_PANELS = 6
     private val ID_REGEX = Regex("^[a-z0-9][a-z0-9._-]{1,63}$")
     private val ACTION_ID_REGEX = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,39}$")
+    private val COOKIE_DOMAIN_REGEX = Regex("^[a-z0-9][a-z0-9.-]{1,126}[a-z0-9]$")
 
     data class ParseResult(
         val manifest: PluginManifest? = null,
@@ -86,6 +87,18 @@ internal object PluginManifestParser {
             warnings += "Eta Flat 插件系统不加载 prompt_file，提示词能力请使用 Skills 或工具 description"
         }
 
+        val rawCategory = root.optString("category", "plugin").trim().lowercase()
+        val category = when (rawCategory) {
+            "", "plugin" -> "plugin"
+            "connector" -> "connector"
+            else -> {
+                warnings += "忽略未识别的 category: $rawCategory，已回退为 plugin"
+                "plugin"
+            }
+        }
+        val builtin = root.optBoolean("builtin", false)
+        val auth = parseAuth(root.optJSONObject("auth"), errors, warnings)
+
         val contributesObj = root.optJSONObject("contributes")
         val contributes = parseContributes(contributesObj, root, errors, warnings)
 
@@ -111,9 +124,110 @@ internal object PluginManifestParser {
                 entry = entry,
                 permissions = permissions,
                 contributes = contributes,
+                category = category,
+                builtin = builtin,
+                auth = auth,
             ),
             warnings = warnings,
         )
+    }
+
+    private fun parseAuth(
+        authObj: JSONObject?,
+        errors: MutableList<String>,
+        warnings: MutableList<String>,
+    ): PluginAuthSpec? {
+        if (authObj == null) return null
+        val typeRaw = authObj.optString("type", "").trim()
+        val type = PluginAuthType.fromKey(typeRaw)
+        if (type == null) {
+            errors += "auth.type 不支持: $typeRaw（仅支持 web_login / token / none）"
+            return null
+        }
+        if (type == PluginAuthType.NONE) {
+            return null
+        }
+        val hint = authObj.optString("hint", "").trim().take(240)
+        return when (type) {
+            PluginAuthType.WEB_LOGIN -> {
+                val loginUrl = authObj.optString("login_url", "").trim()
+                if (!(loginUrl.startsWith("https://", ignoreCase = true) || loginUrl.startsWith("http://", ignoreCase = true)) ||
+                    loginUrl.length > 1024
+                ) {
+                    errors += "auth.login_url 必须是合法的 http:// 或 https:// 网址"
+                }
+                val domainsArr = authObj.optJSONArray("cookie_domains")
+                val domains = mutableListOf<String>()
+                if (domainsArr != null) {
+                    if (domainsArr.length() > 12) {
+                        warnings += "auth.cookie_domains 超过 12 个上限，已截断"
+                    }
+                    val count = minOf(domainsArr.length(), 12)
+                    for (i in 0 until count) {
+                        val d = domainsArr.optString(i, "").trim().lowercase().trimStart('.')
+                        if (d.isEmpty()) continue
+                        if (!COOKIE_DOMAIN_REGEX.matches(d) || '.' !in d || ".." in d) {
+                            errors += "auth.cookie_domains[$i] 不是合法域名: $d"
+                        } else if (d !in domains) {
+                            domains += d
+                        }
+                    }
+                }
+                if (domains.isEmpty()) {
+                    errors += "web_login 模式必须声明至少一个合法的 auth.cookie_domains 域名"
+                }
+                val checkCookie = authObj.optString("check_cookie", "").trim().take(64).takeIf { it.isNotEmpty() }
+                val desktopMode = authObj.optBoolean("desktop_mode", false)
+                PluginAuthSpec(
+                    type = PluginAuthType.WEB_LOGIN,
+                    loginUrl = loginUrl.ifEmpty { null },
+                    cookieDomains = domains,
+                    checkCookie = checkCookie,
+                    hint = hint,
+                    desktopMode = desktopMode,
+                )
+            }
+            PluginAuthType.TOKEN -> {
+                val fieldsArr = authObj.optJSONArray("fields")
+                val fields = mutableListOf<PluginAuthField>()
+                val seenKeys = mutableSetOf<String>()
+                if (fieldsArr != null) {
+                    if (fieldsArr.length() > 6) {
+                        warnings += "auth.fields 超过 6 项上限，已截断"
+                    }
+                    val count = minOf(fieldsArr.length(), 6)
+                    for (i in 0 until count) {
+                        val f = fieldsArr.optJSONObject(i) ?: continue
+                        val key = f.optString("key", "").trim()
+                        val label = f.optString("label", "").trim().take(32)
+                        if (!ACTION_ID_REGEX.matches(key) || label.isEmpty()) {
+                            errors += "auth.fields[$i] 缺少合法的 key 或 label"
+                            continue
+                        }
+                        if (!seenKeys.add(key)) {
+                            warnings += "auth.fields[$i] key 重复: $key，已跳过"
+                            continue
+                        }
+                        fields += PluginAuthField(
+                            key = key,
+                            label = label,
+                            placeholder = f.optString("placeholder", "").trim().take(120),
+                            secret = f.optBoolean("secret", true),
+                            required = f.optBoolean("required", true),
+                        )
+                    }
+                }
+                if (fields.isEmpty()) {
+                    errors += "token 模式必须至少声明一个 auth.fields 输入字段"
+                }
+                PluginAuthSpec(
+                    type = PluginAuthType.TOKEN,
+                    hint = hint,
+                    fields = fields,
+                )
+            }
+            PluginAuthType.NONE -> null
+        }
     }
 
     private fun parseContributes(

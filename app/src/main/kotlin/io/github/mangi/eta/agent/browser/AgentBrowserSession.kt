@@ -58,6 +58,7 @@ internal data class BrowserSessionSnapshot(
     val canGoForward: Boolean = false,
     val error: String? = null,
     val isUserControlling: Boolean = false,
+    val isDesktopMode: Boolean = false,
     val lastAgentRunId: String? = null,
     val lastAgentToolCallId: String? = null,
 )
@@ -141,6 +142,12 @@ internal class AgentBrowserSession(
     private var userControlActive: Boolean = false
 
     @Volatile
+    private var currentDesktopMode: Boolean = false
+
+    @Volatile
+    private var defaultUserAgent: String? = null
+
+    @Volatile
     private var activeActionIsUserInitiated: Boolean = false
 
     @Volatile
@@ -194,15 +201,40 @@ internal class AgentBrowserSession(
         return result
     }
 
-    fun navigateFromUser(context: Context, url: String): BrowserToolResult {
+    fun navigateFromUser(context: Context, url: String, desktopMode: Boolean? = null): BrowserToolResult {
         val target = url.trim().let { value ->
             if (value.isNotBlank() && "://" !in value) "https://$value" else value
         }
+        val args = JSONObject().put("action", "navigate").put("url", target)
+        if (desktopMode != null) {
+            args.put("desktop_mode", desktopMode)
+        }
         return executeInternal(
             context = context,
-            args = JSONObject().put("action", "navigate").put("url", target),
+            args = args,
             userInitiated = true,
         )
+    }
+
+    fun setDesktopModeFromUser(context: Context, enabled: Boolean): BrowserToolResult {
+        appContext = context.applicationContext
+        val url = currentUrl.trim()
+        if (url.isNotBlank()) {
+            return navigateFromUser(context.applicationContext, url, desktopMode = enabled)
+        }
+        return try {
+            operationLock.withLock {
+                if (closed) return@withLock errorResult("set_desktop_mode", "BROWSER_SESSION_CLOSED", "浏览器会话已关闭")
+                callOnMain {
+                    currentDesktopMode = enabled
+                    webView?.let { applyDesktopModeOnMain(it, enabled) }
+                    publishSnapshotOnMain()
+                }
+                toolResult(baseEnvelope("set_desktop_mode", ok = true, status = "ok"))
+            }
+        } finally {
+            onIdle()
+        }
     }
 
     fun goBackFromUser(): BrowserToolResult =
@@ -405,6 +437,12 @@ internal class AgentBrowserSession(
         val rawUrl = args.optString("url").trim()
         if (rawUrl.isBlank()) throw BrowserFailure("INVALID_ARGUMENT", "navigate 缺少 url")
         val view = ensureWebView()
+        if (args.has("desktop_mode")) {
+            val requestedDesktop = args.optBoolean("desktop_mode", false)
+            callOnMain {
+                applyDesktopModeOnMain(view, requestedDesktop)
+            }
+        }
         val epoch = activeOperationEpoch
         val waiter = LoadWaiter()
         currentLoadWaiter = waiter
@@ -702,6 +740,10 @@ internal class AgentBrowserSession(
                     settings.setSupportZoom(true)
                     settings.builtInZoomControls = true
                     settings.displayZoomControls = false
+                    defaultUserAgent = settings.userAgentString
+                    if (currentDesktopMode) {
+                        applyDesktopModeOnMain(this, true)
+                    }
                     webViewClient = BrowserClient()
                     webChromeClient = BrowserChrome()
                 }
@@ -956,6 +998,14 @@ internal class AgentBrowserSession(
             .put("message", message)
     )
 
+    private fun applyDesktopModeOnMain(view: WebView, enabled: Boolean) {
+        currentDesktopMode = enabled
+        val baseUa = defaultUserAgent ?: view.settings.userAgentString.also { defaultUserAgent = it }
+        view.settings.userAgentString = if (enabled) DESKTOP_USER_AGENT else baseUa
+        view.settings.useWideViewPort = enabled
+        view.settings.loadWithOverviewMode = enabled
+    }
+
     private fun publishSnapshotOnMain() {
         val view = webView
         val pageAvailable = view != null && currentUrl.isNotBlank()
@@ -973,6 +1023,7 @@ internal class AgentBrowserSession(
             canGoForward = runCatching { view?.canGoForward() == true }.getOrDefault(false),
             error = currentError,
             isUserControlling = userControlActive,
+            isDesktopMode = currentDesktopMode,
             lastAgentRunId = lastAgentRunId,
             lastAgentToolCallId = lastAgentToolCallId,
         )
@@ -1160,6 +1211,8 @@ internal class AgentBrowserSession(
         private const val PREVIEW_MAX_WIDTH = 480
         private const val PREVIEW_MAX_HEIGHT = 900
         private const val PREVIEW_QUALITY = 60
+        private const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         private val SUPPORTED_ACTIONS = setOf(
             "navigate",
             "get_readable",

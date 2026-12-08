@@ -13,10 +13,10 @@ import io.github.mangi.eta.BuildConfig
 internal object AccessibilityProtectionProtocol {
     const val VERSION = 1
 
-    const val ACTION_SET =
-        "io.github.mangi.eta.action.SET_ACCESSIBILITY_PROTECTION"
-    const val ACTION_RECOVER =
-        "io.github.mangi.eta.action.RECOVER_ACCESSIBILITY_SERVICE"
+    val ACTION_SET: String
+        get() = "${BuildConfig.APPLICATION_ID}.action.SET_ACCESSIBILITY_PROTECTION"
+    val ACTION_RECOVER: String
+        get() = "${BuildConfig.APPLICATION_ID}.action.RECOVER_ACCESSIBILITY_SERVICE"
     val PERMISSION: String
         get() = "${BuildConfig.APPLICATION_ID}.permission.CONTROL_ACCESSIBILITY_PROTECTION"
     const val RECEIVER_PACKAGE = "android"
@@ -28,7 +28,14 @@ internal object AccessibilityProtectionProtocol {
     const val RESULT_APPLIED = 1
     const val RESULT_REJECTED = 2
 
-    const val SETTING_NAME = "eta_accessibility_protection_enabled"
+    val SETTING_NAME: String
+        get() = if (BuildConfig.APPLICATION_ID == "io.github.mangi.eta") {
+            "eta_accessibility_protection_enabled"
+        } else {
+            val suffix = BuildConfig.APPLICATION_ID.substringAfterLast('.')
+                .replace(Regex("[^A-Za-z0-9_]"), "_")
+            "eta_accessibility_protection_enabled_$suffix"
+        }
     const val DEFAULT_ENABLED = false
 
     val HEALTH_AUTHORITY: String

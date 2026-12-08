@@ -199,11 +199,24 @@ internal fun AgentAttachmentPickerButton(
     val context = LocalContext.current
     var showPopup by remember { mutableStateOf(false) }
     var showPathDialog by remember { mutableStateOf(false) }
+    var showPhotoPickerFallbackDialog by remember { mutableStateOf(false) }
     val pathInputState = remember { TextFieldState() }
     var buttonTopPx by remember { mutableFloatStateOf(0f) }
     var buttonBottomPx by remember { mutableFloatStateOf(0f) }
     var measuredPopupHeightPx by remember { mutableFloatStateOf(0f) }
     val popupAnchor = rememberGlassPopupAnchor()
+    val documentImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        uris.forEach { uri ->
+            onAttachImage(uri.toString())
+        }
+    }
+    LaunchedEffect(Unit) {
+        io.github.mangi.eta.ui.state.AgentAttachmentController.photoPickerFallbackEvents.collect {
+            showPhotoPickerFallbackDialog = true
+        }
+    }
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(),
     ) { uris ->
@@ -236,9 +249,16 @@ internal fun AgentAttachmentPickerButton(
     )
     val onSelectOption: (Int) -> Unit = { index ->
         when (index) {
-            0 -> photoPicker.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-            )
+            0 -> {
+                val launched = runCatching {
+                    photoPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                }.isSuccess
+                if (!launched) {
+                    runCatching { documentImagePicker.launch(arrayOf("image/*")) }
+                }
+            }
             1 -> filePicker.launch(arrayOf("*/*"))
             2 -> folderPicker.launch(null)
             3 -> {
@@ -376,6 +396,23 @@ internal fun AgentAttachmentPickerButton(
                 modifier = Modifier.padding(top = 16.dp),
             )
         }
+    }
+
+    GlassDialog(
+        show = showPhotoPickerFallbackDialog,
+        backdrop = currentGlassOverlayBackdrop() ?: glassBackdrop,
+        title = stringResource(R.string.photo_picker_fallback_title),
+        summary = stringResource(R.string.photo_picker_fallback_summary),
+        onDismissRequest = { showPhotoPickerFallbackDialog = false },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.photo_picker_fallback_action),
+            onCancel = { showPhotoPickerFallbackDialog = false },
+            onConfirm = {
+                showPhotoPickerFallbackDialog = false
+                runCatching { documentImagePicker.launch(arrayOf("image/*")) }
+            },
+        )
     }
 }
 

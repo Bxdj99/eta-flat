@@ -67,7 +67,10 @@ internal fun rewriteManagedAssistantSettingIfOverwritten(
     return binding.shortComponentName
 }
 
-internal fun assistantBindingFor(target: PowerAssistantTarget): AssistantBinding? = when (target) {
+internal fun assistantBindingFor(
+    target: PowerAssistantTarget,
+    etaPackage: String = ModuleConfig.CURRENT_ETA_PACKAGE,
+): AssistantBinding? = when (target) {
     PowerAssistantTarget.OEM -> null
     PowerAssistantTarget.GEMINI -> AssistantBinding(
         target = target,
@@ -77,8 +80,8 @@ internal fun assistantBindingFor(target: PowerAssistantTarget): AssistantBinding
     )
     PowerAssistantTarget.ETA -> AssistantBinding(
         target = target,
-        packageName = ModuleConfig.ETA_PACKAGE,
-        componentName = ModuleConfig.ETA_VOICE_INTERACTION_COMPONENT,
+        packageName = etaPackage,
+        componentName = "$etaPackage/io.github.mangi.eta.agent.voice.EtaVoiceInteractionService",
         displayName = "Eta",
     )
 }

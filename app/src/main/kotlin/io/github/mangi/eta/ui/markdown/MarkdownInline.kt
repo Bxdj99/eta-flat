@@ -158,6 +158,7 @@ internal class MarkdownInlineBuilder(
     private fun AnnotatedString.Builder.appendNodes(nodes: List<ASTNode>, parent: ASTNode?, state: LineState) {
         // 已是合法强调的子节点时，记号是真正的分隔符，由 isDelimiterOf 过滤，不参与宽松配对。
         val pairs = if (parent?.type in REAL_EMPHASIS_TYPES) emptyMap() else pairLooseInline(nodes)
+        val allowBareLinks = parent?.type != MarkdownElementTypes.LINK_TEXT
         var index = 0
         while (index < nodes.size) {
             val pair = pairs[index]
@@ -168,11 +169,66 @@ internal class MarkdownInlineBuilder(
                     if (pair.padSpaces) appendTracked(' ')
                 }
                 index = pair.nextIndex
+            } else if (isPlainTextLeaf(nodes[index], parent)) {
+                val startOffset = nodes[index].startOffset
+                var endOffset = nodes[index].endOffset
+                index += 1
+                while (index < nodes.size && pairs[index] == null && isPlainTextLeaf(nodes[index], parent)) {
+                    endOffset = nodes[index].endOffset
+                    index += 1
+                }
+                appendPlainTextWithBareLinks(
+                    rawText = source.substring(startOffset, endOffset),
+                    allowBareLinks = allowBareLinks,
+                )
+                state.atLineStart = false
             } else {
                 appendNode(nodes[index], parent, state)
                 index += 1
             }
         }
+    }
+
+    private fun isPlainTextLeaf(node: ASTNode, parent: ASTNode?): Boolean {
+        if (node.children.isNotEmpty()) return false
+        if (isDelimiterOf(node.type, parent)) return false
+        return node.type !in NON_PLAIN_LEAF_TYPES
+    }
+
+    private fun AnnotatedString.Builder.appendPlainTextWithBareLinks(
+        rawText: String,
+        allowBareLinks: Boolean,
+    ) {
+        val decoded = decodeMarkdownText(rawText)
+        if (!allowBareLinks || !decoded.contains("://")) {
+            appendTracked(decoded)
+            return
+        }
+        var cursor = 0
+        for (match in BARE_SCHEME_URL_REGEX.findAll(decoded)) {
+            val rawCandidate = match.value
+            val trimmedCandidate = trimTrailingPunctuation(rawCandidate)
+            val safe = safeLinkUrl(trimmedCandidate) ?: continue
+            val matchStart = match.range.first
+            if (matchStart > cursor) {
+                appendTracked(decoded.substring(cursor, matchStart))
+            }
+            withLink(linkAnnotation(safe)) {
+                appendTracked(trimmedCandidate)
+            }
+            cursor = matchStart + trimmedCandidate.length
+        }
+        if (cursor < decoded.length) {
+            appendTracked(decoded.substring(cursor))
+        }
+    }
+
+    private fun trimTrailingPunctuation(candidate: String): String {
+        var end = candidate.length
+        while (end > 0 && candidate[end - 1] in TRAILING_LINK_PUNCTUATION) {
+            end--
+        }
+        return candidate.substring(0, end)
     }
 
     /** 一对被重新解释为样式的兄弟节点区间；两端记号自身不输出文本。 */
@@ -491,6 +547,19 @@ internal class MarkdownInlineBuilder(
             MarkdownElementTypes.EMPH,
             GFMElementTypes.STRIKETHROUGH,
         )
+
+        val NON_PLAIN_LEAF_TYPES = setOf(
+            MarkdownTokenTypes.WHITE_SPACE,
+            MarkdownTokenTypes.EOL,
+            MarkdownTokenTypes.HARD_LINE_BREAK,
+            MarkdownTokenTypes.HTML_TAG,
+            GFMTokenTypes.GFM_AUTOLINK,
+            MarkdownTokenTypes.AUTOLINK,
+            MarkdownTokenTypes.EMAIL_AUTOLINK,
+        )
+
+        val BARE_SCHEME_URL_REGEX = Regex("""[a-zA-Z][a-zA-Z0-9+.-]{1,31}://[^\s<>()\[\]{}"'，。！？；：、]+""")
+        const val TRAILING_LINK_PUNCTUATION = ".,;:!?)'\"”’）】》"
     }
 }
 
@@ -508,14 +577,48 @@ private fun Char.needsCjkMathKerning(): Boolean {
 
 internal fun ASTNode.child(type: IElementType): ASTNode? = children.firstOrNull { it.type == type }
 
-/** 只放行明确安全的协议；其他 scheme 作为普通文字显示，不交给系统打开。 */
+/**
+ * 校验并规范化外部跳转链接：
+ * - 显式拦截高危脚本与本地文件/Provider 协议（javascript/file/content/intent 等）；
+ * - 放行标准网络/通信协议（http/https/mailto/tel/sms/geo）以及合法的第三方 App 自定义 scheme（如 pinduoduo://...）。
+ */
 internal fun safeLinkUrl(url: String): String? {
     val trimmed = url.trim()
-    val scheme = trimmed.substringBefore(':', missingDelimiterValue = "").lowercase()
-    return trimmed.takeIf { scheme in SAFE_LINK_SCHEMES }
+    if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() || it.isISOControl() }) return null
+    val colonIndex = trimmed.indexOf(':')
+    if (colonIndex <= 0) return null
+    val scheme = trimmed.substring(0, colonIndex).lowercase()
+    if (!SCHEME_NAME_REGEX.matches(scheme)) return null
+    if (scheme in BLOCKED_LINK_SCHEMES) return null
+    if (scheme in BUILTIN_SAFE_SCHEMES) {
+        val rest = trimmed.substring(colonIndex + 1)
+        return trimmed.takeIf { rest.isNotBlank() }
+    }
+    if (!trimmed.startsWith("$scheme://", ignoreCase = true)) return null
+    val afterAuthority = trimmed.substring(colonIndex + 3)
+    return trimmed.takeIf { afterAuthority.isNotBlank() }
 }
 
-private val SAFE_LINK_SCHEMES = setOf("http", "https", "mailto")
+internal fun isCustomAppSchemeUrl(url: String): Boolean {
+    val scheme = url.trim().substringBefore(':', "").lowercase()
+    return scheme.isNotEmpty() && scheme !in BUILTIN_SAFE_SCHEMES
+}
+
+private val SCHEME_NAME_REGEX = Regex("^[a-z][a-z0-9+.-]{1,31}$")
+private val BUILTIN_SAFE_SCHEMES = setOf("http", "https", "mailto", "tel", "sms", "geo")
+private val BLOCKED_LINK_SCHEMES = setOf(
+    "javascript",
+    "vbscript",
+    "data",
+    "file",
+    "content",
+    "intent",
+    "android-app",
+    "blob",
+    "about",
+    "jar",
+    "resource",
+)
 
 /**
  * 处理 CommonMark 反斜杠转义与 HTML 实体。解析器把它们保留在 TEXT 叶子里，

@@ -3,6 +3,7 @@ package io.github.mangi.eta.ui.screens.browser
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -24,6 +25,8 @@ class AgentBrowserActivity : ComponentActivity() {
             finish()
             return
         }
+        val initialUrl = intent.getStringExtra(EXTRA_INITIAL_URL)?.trim()?.takeIf { it.isNotEmpty() }
+        val initialDesktopMode = intent.getBooleanExtra(EXTRA_DESKTOP_MODE, false)
         enableEdgeToEdge()
         val session = BrowserSessionRegistry.get(sessionKey)
         lifecycleScope.launch {
@@ -42,18 +45,48 @@ class AgentBrowserActivity : ComponentActivity() {
                         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                     },
                 ) {
-                    AgentBrowserScreen(session = session, onBack = ::finish)
+                    AgentBrowserScreen(
+                        session = session,
+                        onBack = ::finish,
+                        initialUrl = initialUrl,
+                        initialDesktopMode = initialDesktopMode,
+                    )
                 }
             }
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        runCatching { CookieManager.getInstance().flush() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        runCatching { CookieManager.getInstance().flush() }
+    }
+
     companion object {
         private const val EXTRA_SESSION_KEY = "io.github.mangi.eta.extra.BROWSER_SESSION_KEY"
+        private const val EXTRA_INITIAL_URL = "io.github.mangi.eta.extra.INITIAL_URL"
+        private const val EXTRA_DESKTOP_MODE = "io.github.mangi.eta.extra.DESKTOP_MODE"
 
         fun createIntent(context: Context, sessionKey: String): Intent {
             require(sessionKey.isNotBlank())
             return Intent(context, AgentBrowserActivity::class.java).putExtra(EXTRA_SESSION_KEY, sessionKey)
+        }
+
+        fun createLoginIntent(
+            context: Context,
+            sessionKey: String,
+            initialUrl: String,
+            desktopMode: Boolean = false,
+        ): Intent {
+            require(sessionKey.isNotBlank())
+            require(initialUrl.isNotBlank())
+            return createIntent(context, sessionKey)
+                .putExtra(EXTRA_INITIAL_URL, initialUrl)
+                .putExtra(EXTRA_DESKTOP_MODE, desktopMode)
         }
     }
 }

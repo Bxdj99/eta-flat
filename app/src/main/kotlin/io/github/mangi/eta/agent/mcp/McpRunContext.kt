@@ -2,6 +2,8 @@ package io.github.mangi.eta.agent.mcp
 
 import android.util.Base64
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.data.model.McpProtocolMode
 import io.github.mangi.eta.data.model.McpServerSetting
 import io.github.mangi.eta.data.model.McpToolDefinition
@@ -23,7 +25,14 @@ internal class McpRunSnapshot(
 ) {
     private val byModelName = tools.associateBy(McpRunTool::modelName)
 
-    fun resolve(modelName: String): McpRunTool? = byModelName[modelName]
+    fun resolve(modelName: String): McpRunTool? {
+        byModelName[modelName]?.let { return it }
+        // 兼容删除重加同名 MCP 服务器后，老会话继续按旧 UUID 工具名调用的场景：仅当唯一命中同名工具时回退。
+        val legacyNorm = LEGACY_TOOL_NAME_REGEX.matchEntire(modelName)?.groupValues?.getOrNull(1)
+            ?: return null
+        val candidates = tools.filter { normalizeToolName(it.definition.name) == legacyNorm }
+        return candidates.singleOrNull()
+    }
 
     fun appendModelTools(destination: JSONArray) {
         tools.forEach { tool ->
@@ -56,15 +65,19 @@ internal class McpRunSnapshot(
             McpServerRepository.enabledServers().forEach { configured ->
                 val bearerToken = McpServerRepository.bearerToken(configured.id)
                 val needsRefresh = configured.lastProtocolVersion == null ||
-                    configured.lastProtocolVersion == McpProtocolMode.LATEST &&
-                    (configured.toolsExpireAt == null || configured.toolsExpireAt <= now)
+                    (configured.lastProtocolVersion == McpProtocolMode.LATEST &&
+                        (configured.toolsExpireAt == null || configured.toolsExpireAt <= now))
                 val server = if (needsRefresh) {
                     runCatching {
                         McpServerManager.discover(configured, bearerToken).also {
                             McpServerRepository.update(it)
                         }
-                    }.getOrNull()
-                        ?: return@forEach
+                    }.getOrElse { throwable ->
+                        AndroidAgentLogger.warn(
+                            "MCP refresh failed for server=${configured.id}: type=${throwable.safeLogType()}",
+                        )
+                        if (configured.activeTools.isNotEmpty()) configured else return@forEach
+                    }
                 } else {
                     configured
                 }
@@ -81,13 +94,15 @@ internal class McpRunSnapshot(
             return McpRunSnapshot(projected)
         }
 
+        private fun normalizeToolName(toolName: String): String = toolName
+            .replace(Regex("[^A-Za-z0-9_-]"), "_")
+            .trim('_')
+            .take(30)
+            .ifBlank { "tool" }
+
         private fun modelToolName(serverId: String, toolName: String): String {
             val serverPart = serverId.filter(Char::isLetterOrDigit).take(8).ifBlank { "server" }
-            val normalized = toolName
-                .replace(Regex("[^A-Za-z0-9_-]"), "_")
-                .trim('_')
-                .take(30)
-                .ifBlank { "tool" }
+            val normalized = normalizeToolName(toolName)
             val digest = MessageDigest.getInstance("SHA-256")
                 .digest("$serverId\u0000$toolName".toByteArray())
                 .take(4)
@@ -95,6 +110,7 @@ internal class McpRunSnapshot(
             return "mcp_${serverPart}_${normalized}_$digest"
         }
 
+        private val LEGACY_TOOL_NAME_REGEX = Regex("^mcp_[A-Za-z0-9]{1,8}_(.+)_[0-9a-f]{8}$")
         private const val MAX_RUN_TOOLS = 64
     }
 }

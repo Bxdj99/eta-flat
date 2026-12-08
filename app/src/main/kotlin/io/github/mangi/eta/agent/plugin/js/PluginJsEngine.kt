@@ -130,6 +130,20 @@ internal object EtaJsPrelude {
               },
               post: function (url, body, headers) {
                 return invoke("http.request", [{ method: "POST", url: String(url), body: body, headers: headers || {} }]);
+              },
+              download: function (optionsOrUrl, targetPath) {
+                if (typeof optionsOrUrl === "string") {
+                  return invoke("http.download", [{ url: optionsOrUrl, path: targetPath || "" }]);
+                }
+                return invoke("http.download", [optionsOrUrl || {}]);
+              }
+            },
+            auth: {
+              isConnected: function () {
+                return invoke("auth.isConnected", []) === true;
+              },
+              getField: function (key) {
+                return invoke("auth.getField", [String(key)]);
               }
             },
             tools: {

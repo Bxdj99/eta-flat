@@ -6,8 +6,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.mangi.eta.agent.plugin.connector.BuiltinConnectorTemplate
+import io.github.mangi.eta.agent.plugin.connector.BuiltinConnectors
+import io.github.mangi.eta.agent.plugin.connector.CustomWebConnectorGenerator
 import io.github.mangi.eta.agent.plugin.model.InstalledPluginRecord
 import io.github.mangi.eta.agent.plugin.model.PendingPluginInstall
+import io.github.mangi.eta.agent.plugin.model.PluginAuthType
 import io.github.mangi.eta.agent.plugin.model.PluginSurface
 import io.github.mangi.eta.agent.plugin.model.PluginViewDocument
 import io.github.mangi.eta.agent.plugin.runtime.PluginManager
@@ -39,6 +43,9 @@ internal data class PluginMessageActionEntry(
 internal data class AgentPluginsUiState(
     val plugins: List<InstalledPluginRecord> = emptyList(),
     val pendingInstalls: List<PendingPluginInstall> = emptyList(),
+    val builtinConnectors: List<BuiltinConnectorTemplate> = BuiltinConnectors.all,
+    val authConnectedMap: Map<String, Boolean> = emptyMap(),
+    val searchQuery: String = "",
     val isImporting: Boolean = false,
     val busyPluginId: String? = null,
     val notice: PluginNoticeUi? = null,
@@ -74,7 +81,10 @@ internal class AgentPluginsStore(
 
     init {
         manager.plugins
-            .onEach { list -> uiState = uiState.copy(plugins = list) }
+            .onEach { list ->
+                uiState = uiState.copy(plugins = list)
+                refreshAuthStates(list)
+            }
             .launchIn(scope)
         PluginPendingInstallStore.pending
             .onEach { list -> uiState = uiState.copy(pendingInstalls = list) }
@@ -84,9 +94,174 @@ internal class AgentPluginsStore(
     fun refresh() {
         scope.launch {
             val list = withContext(Dispatchers.IO) { manager.refresh() }
+            val authMap = withContext(Dispatchers.IO) { computeAuthMap(list) }
             uiState = uiState.copy(
                 plugins = list,
                 pendingInstalls = PluginPendingInstallStore.pending.value,
+                authConnectedMap = authMap,
+            )
+        }
+    }
+
+    fun refreshAuthStates(targetList: List<InstalledPluginRecord>? = null) {
+        scope.launch {
+            val list = targetList ?: uiState.plugins
+            val authMap = withContext(Dispatchers.IO) { computeAuthMap(list) }
+            uiState = uiState.copy(authConnectedMap = authMap)
+        }
+    }
+
+    private fun computeAuthMap(list: List<InstalledPluginRecord>): Map<String, Boolean> {
+        val map = LinkedHashMap<String, Boolean>(list.size)
+        list.forEach { rec ->
+            val auth = rec.manifest.auth
+            if (auth != null && auth.type != PluginAuthType.NONE) {
+                map[rec.manifest.id] = manager.authStore.isConnected(rec.manifest)
+            }
+        }
+        return map
+    }
+
+    fun updateSearchQuery(query: String) {
+        uiState = uiState.copy(searchQuery = query)
+    }
+
+    fun hasSavedTokenField(pluginId: String, key: String): Boolean =
+        manager.authStore.hasTokenField(pluginId, key)
+
+    fun installBuiltinConnector(templateId: String) {
+        if (uiState.isImporting || uiState.busyPluginId != null) return
+        val template = BuiltinConnectors.findById(templateId) ?: return
+        uiState = uiState.copy(busyPluginId = templateId)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { manager.installFromFiles(template.files, "内置连接器") }
+            }
+            result.fold(
+                onSuccess = { rec ->
+                    val authMap = withContext(Dispatchers.IO) { computeAuthMap(manager.listPlugins()) }
+                    val loginHint = when (rec.manifest.auth?.type) {
+                        PluginAuthType.WEB_LOGIN -> "点击该连接器即可打开内置浏览器完成登录。"
+                        PluginAuthType.TOKEN -> "点击该连接器填写加密访问凭据即可启用高级能力。"
+                        else -> "已启用，可直接让 Eta 调用。"
+                    }
+                    uiState = uiState.copy(
+                        busyPluginId = null,
+                        authConnectedMap = authMap,
+                        notice = PluginNoticeUi(
+                            title = "已启用「${rec.manifest.name}」",
+                            message = loginHint,
+                        ),
+                    )
+                },
+                onFailure = { err ->
+                    uiState = uiState.copy(
+                        busyPluginId = null,
+                        notice = PluginNoticeUi(
+                            title = "启用失败",
+                            message = err.message ?: "无法安装内置连接器",
+                            isError = true,
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    fun createCustomWebConnector(
+        name: String,
+        loginUrl: String,
+        description: String,
+        desktopMode: Boolean = false,
+        onCreated: (String) -> Unit,
+    ) {
+        if (uiState.isImporting) return
+        uiState = uiState.copy(isImporting = true)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val spec = CustomWebConnectorGenerator.generate(
+                        rawName = name,
+                        rawLoginUrl = loginUrl,
+                        rawDescription = description,
+                        desktopMode = desktopMode,
+                    )
+                    manager.installFromFiles(spec.files, "自定义网站")
+                }
+            }
+            result.fold(
+                onSuccess = { rec ->
+                    val authMap = withContext(Dispatchers.IO) { computeAuthMap(manager.listPlugins()) }
+                    uiState = uiState.copy(
+                        isImporting = false,
+                        authConnectedMap = authMap,
+                    )
+                    onCreated(rec.manifest.id)
+                },
+                onFailure = { err ->
+                    uiState = uiState.copy(
+                        isImporting = false,
+                        notice = PluginNoticeUi(
+                            title = "创建失败",
+                            message = err.message ?: "无法生成自定义网站连接器",
+                            isError = true,
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    fun saveTokenAuth(pluginId: String, values: Map<String, String>) {
+        uiState = uiState.copy(busyPluginId = pluginId)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    manager.authStore.saveTokenFields(pluginId, values)
+                }
+            }
+            val authMap = withContext(Dispatchers.IO) { computeAuthMap(manager.listPlugins()) }
+            uiState = result.fold(
+                onSuccess = {
+                    uiState.copy(
+                        busyPluginId = null,
+                        authConnectedMap = authMap,
+                        notice = PluginNoticeUi(
+                            title = "凭据已保存",
+                            message = "访问凭据已使用 Android Keystore 加密保存，仅当前连接器工具可读取。",
+                        ),
+                    )
+                },
+                onFailure = { err ->
+                    uiState.copy(
+                        busyPluginId = null,
+                        authConnectedMap = authMap,
+                        notice = PluginNoticeUi(
+                            title = "保存失败",
+                            message = err.message ?: "凭据加密存储失败",
+                            isError = true,
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    fun disconnectAuth(pluginId: String) {
+        val manifest = manager.getPlugin(pluginId)?.manifest ?: return
+        uiState = uiState.copy(busyPluginId = pluginId)
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                manager.authStore.disconnect(manifest)
+            }
+            val authMap = withContext(Dispatchers.IO) { computeAuthMap(manager.listPlugins()) }
+            uiState = uiState.copy(
+                busyPluginId = null,
+                authConnectedMap = authMap,
+                notice = PluginNoticeUi(
+                    title = "已清除连接状态",
+                    message = "仅清理了「${manifest.name}」对应域名 Cookie 或本地凭据，不影响其他网站。",
+                ),
             )
         }
     }

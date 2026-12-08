@@ -151,7 +151,8 @@ internal object RichInteractionFormatter {
                     if (unit != null) "$numText $unit" else numText
                 }
                 UiControlKind.TextInput -> rawValues.first()
-            }
+                UiControlKind.Link -> null
+            } ?: continue
             if (wroteAny) append('\n')
             append("- ")
             append(control.label)

@@ -27,17 +27,17 @@ class AssistantBindingTest {
 
         assertEquals(ModuleConfig.GOOGLE_PACKAGE, gemini.packageName)
         assertEquals(ModuleConfig.GOOGLE_ASSISTANT_COMPONENT, gemini.componentName)
-        assertEquals(ModuleConfig.ETA_PACKAGE, eta.packageName)
-        assertEquals(ModuleConfig.ETA_VOICE_INTERACTION_COMPONENT, eta.componentName)
+        assertEquals(ModuleConfig.CURRENT_ETA_PACKAGE, eta.packageName)
+        assertEquals(ModuleConfig.CURRENT_ETA_VOICE_INTERACTION_COMPONENT, eta.componentName)
         assertEquals(
-            "io.github.mangi.eta/.agent.voice.EtaVoiceInteractionService",
+            flattenToShortComponentName(ModuleConfig.CURRENT_ETA_VOICE_INTERACTION_COMPONENT),
             eta.shortComponentName,
         )
         assertEquals(ModuleConfig.GOOGLE_ASSISTANT_COMPONENT, gemini.shortComponentName)
         assertTrue(
             isSameComponentName(
                 eta.componentName,
-                "io.github.mangi.eta/.agent.voice.EtaVoiceInteractionService",
+                ModuleConfig.CURRENT_ETA_VOICE_INTERACTION_COMPONENT,
             ),
         )
         assertFalse(
@@ -45,6 +45,27 @@ class AssistantBindingTest {
                 eta.componentName,
                 gemini.componentName,
             ),
+        )
+
+        val mainEta = requireNotNull(
+            assistantBindingFor(PowerAssistantTarget.ETA, etaPackage = ModuleConfig.ETA_PACKAGE),
+        )
+        assertEquals(
+            "io.github.mangi.eta/.agent.voice.EtaVoiceInteractionService",
+            mainEta.shortComponentName,
+        )
+
+        val coexistEta = requireNotNull(
+            assistantBindingFor(PowerAssistantTarget.ETA, etaPackage = "io.github.mangi.eta.coexist"),
+        )
+        assertEquals("io.github.mangi.eta.coexist", coexistEta.packageName)
+        assertEquals(
+            "io.github.mangi.eta.coexist/io.github.mangi.eta.agent.voice.EtaVoiceInteractionService",
+            coexistEta.componentName,
+        )
+        assertEquals(
+            "io.github.mangi.eta.coexist/io.github.mangi.eta.agent.voice.EtaVoiceInteractionService",
+            coexistEta.shortComponentName,
         )
     }
 
@@ -112,8 +133,9 @@ class AssistantBindingTest {
 
     @Test
     fun `assistant setting guard rewrites only xiaoai overwrites while auto config is enabled`() {
+        val expectedShort = flattenToShortComponentName(ModuleConfig.CURRENT_ETA_VOICE_INTERACTION_COMPONENT)
         assertEquals(
-            "io.github.mangi.eta/.agent.voice.EtaVoiceInteractionService",
+            expectedShort,
             rewriteManagedAssistantSettingIfOverwritten(
                 autoConfigEnabled = true,
                 target = PowerAssistantTarget.ETA,
@@ -150,7 +172,7 @@ class AssistantBindingTest {
                 autoConfigEnabled = true,
                 target = PowerAssistantTarget.ETA,
                 key = ModuleConfig.SECURE_VOICE_INTERACTION_SERVICE,
-                value = "io.github.mangi.eta/.agent.voice.EtaVoiceInteractionService",
+                value = expectedShort,
             ),
         )
     }

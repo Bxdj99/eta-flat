@@ -108,7 +108,7 @@ class RichBlockParserTest {
     }
 
     @Test
-    fun parseImageGridCapsAtFourAndFiltersEmptyUrls() {
+    fun parseImageGridCapsAtEightAndFiltersEmptyUrls() {
         val grid = RichBlockParser.parseImageGrid(
             """
             {
@@ -119,15 +119,20 @@ class RichBlockParserTest {
                 {"url": "https://example.com/2.png"},
                 {"url": "https://example.com/3.png"},
                 {"url": "https://example.com/4.png"},
-                {"url": "https://example.com/5.png"}
+                {"url": "https://example.com/5.png"},
+                {"url": "https://example.com/6.png"},
+                {"url": "https://example.com/7.png"},
+                {"url": "https://example.com/8.png"},
+                {"url": "https://example.com/9.png"}
               ]
             }
             """.trimIndent(),
         )
         assertNotNull(grid)
         assertEquals("Gallery", grid!!.title)
-        assertEquals(4, grid.items.size)
+        assertEquals(8, grid.items.size)
         assertEquals("https://example.com/1.png", grid.items.first().url)
+        assertEquals("https://example.com/8.png", grid.items.last().url)
         assertEquals("First", grid.items.first().caption)
 
         assertNull(RichBlockParser.parseImageGrid("not json"))

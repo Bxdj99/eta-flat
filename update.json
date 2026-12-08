@@ -1,0 +1,11 @@
+{
+  "version": "4.2.1",
+  "versionCode": 2026120801,
+  "publishedAt": "2026-12-08",
+  "changelog": "1. 新增系统照片选择器（Photo Picker）异常自动识别与一键降级文档选图逃生舱，解决部分 ROM 清理缓存后无法发图\n2. 加固图片暂存目录自愈回退（filesDir -> cacheDir）、补齐 BMP/扩展 HEIF 魔数与 ImageDecoder 解码兜底\n3. 新增独立 :crash 进程崩溃浮窗（有悬浮窗权限时冷启动秒退直弹）与高优崩溃通知\n4. 崩溃日志双写免 Root 可读目录 /Android/data/<包名>/files/crash_reports/，诊断包崩溃堆栈置顶防截断",
+  "quarkUrl": "https://pan.quark.cn/s/402523643d68",
+  "quarkPasscode": "",
+  "baiduUrl": "https://pan.baidu.com/s/1zrte_j3EfO3IE7GxD2kMuQ?pwd=af50",
+  "baiduPasscode": "af50",
+  "homepage": "https://github.com/ZhengNan-dev/eta-flat/blob/feat/chat-flat-rich-ui/CHANGELOG.md"
+}

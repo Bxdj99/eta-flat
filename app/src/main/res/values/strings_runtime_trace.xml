@@ -794,4 +794,10 @@
     <string name="runtime_err_image_open_local">Unable to open local image</string>
     <string name="runtime_err_image_ref_unreadable">Image reference is unreadable</string>
     <string name="runtime_err_image_inline_unsupported">Unsupported inline image format</string>
+    <string name="trace_arg_image_search">Search images</string>
+    <string name="trace_res_image_search_failed">Image search failed</string>
+    <plurals name="trace_res_image_search_found">
+        <item quantity="one">Found %1$d image</item>
+        <item quantity="other">Found %1$d images</item>
+    </plurals>
 </resources>

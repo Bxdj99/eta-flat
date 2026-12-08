@@ -56,6 +56,12 @@ internal enum class PluginPermission(
         label = "悬浮窗展示",
         description = "在其他应用上层显示桌宠或插件悬浮窗",
         isSensitive = true,
+    ),
+    AUTH(
+        key = "auth",
+        label = "账号与登录态",
+        description = "允许插件通过系统托管方式使用已登录站点 Cookie（限白名单域名）或 Token 凭据",
+        isSensitive = true,
     );
 
     companion object {
@@ -112,6 +118,39 @@ internal data class PluginContributes(
     val overlay: PluginOverlayContribution? = null,
 )
 
+internal enum class PluginAuthType(val key: String) {
+    NONE("none"),
+    WEB_LOGIN("web_login"),
+    TOKEN("token");
+
+    companion object {
+        private val byKey = entries.associateBy(PluginAuthType::key)
+
+        fun fromKey(key: String?): PluginAuthType? =
+            key?.trim()?.lowercase()?.let(byKey::get)
+    }
+}
+
+@Immutable
+internal data class PluginAuthField(
+    val key: String,
+    val label: String,
+    val placeholder: String = "",
+    val secret: Boolean = true,
+    val required: Boolean = true,
+)
+
+@Immutable
+internal data class PluginAuthSpec(
+    val type: PluginAuthType = PluginAuthType.NONE,
+    val loginUrl: String? = null,
+    val cookieDomains: List<String> = emptyList(),
+    val checkCookie: String? = null,
+    val hint: String = "",
+    val fields: List<PluginAuthField> = emptyList(),
+    val desktopMode: Boolean = false,
+)
+
 @Immutable
 internal data class PluginManifest(
     val schemaVersion: Int,
@@ -123,6 +162,9 @@ internal data class PluginManifest(
     val entry: String? = null,
     val permissions: Set<PluginPermission> = emptySet(),
     val contributes: PluginContributes = PluginContributes(),
+    val category: String = "plugin",
+    val builtin: Boolean = false,
+    val auth: PluginAuthSpec? = null,
 )
 
 @Immutable

@@ -77,6 +77,7 @@ internal fun BrowserAddressBar(
     onForward: () -> Unit,
     onRefreshOrStop: () -> Unit,
     onOpenExternal: () -> Unit,
+    onToggleDesktopMode: () -> Unit,
     onClosePage: () -> Unit,
     onClearData: () -> Unit,
 ) {
@@ -164,6 +165,13 @@ internal fun BrowserAddressBar(
         }
         BrowserOverflowMenu(
             items = listOf(
+                DropdownItem(
+                    text = stringResource(
+                        if (snapshot.isDesktopMode) R.string.browser_switch_mobile_site else R.string.browser_switch_desktop_site,
+                    ),
+                    enabled = !actionPending,
+                    onClick = onToggleDesktopMode,
+                ),
                 DropdownItem(
                     text = stringResource(R.string.browser_open_external),
                     enabled = snapshot.url.startsWith("http://") || snapshot.url.startsWith("https://"),

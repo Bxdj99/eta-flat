@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.markdown.rich
 
+import io.github.mangi.eta.ui.markdown.safeLinkUrl
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -195,15 +196,28 @@ internal object RichBlockParser {
         if (trimmed.isEmpty()) return null
         val root = runCatching { json.parseToJsonElement(trimmed) }.getOrNull() ?: return null
         val title: String?
+        val subtitle: String?
+        val badge: String?
+        val layout: ImageGalleryLayout
         val rawArray: JsonArray
         when (root) {
             is JsonArray -> {
                 title = null
+                subtitle = null
+                badge = null
+                layout = ImageGalleryLayout.Auto
                 rawArray = root
             }
             is JsonObject -> {
                 title = root.stringProp("title", "name", "heading")
-                val preferred = listOf("items", "images", "photos", "gallery", "list", "data")
+                subtitle = root.stringProp("subtitle", "query", "keyword", "tag")
+                badge = root.stringProp("badge", "tagLabel", "hint", "status")
+                layout = when (root.stringProp("layout", "style", "mode")?.lowercase()) {
+                    "stack", "carousel", "card", "deck" -> ImageGalleryLayout.Stack
+                    "grid" -> ImageGalleryLayout.Grid
+                    else -> ImageGalleryLayout.Auto
+                }
+                val preferred = listOf("items", "images", "photos", "gallery", "list", "data", "results")
                     .firstNotNullOfOrNull { key -> root[key] as? JsonArray }
                 rawArray = preferred
                     ?: (root.values.firstOrNull { it is JsonArray } as? JsonArray)
@@ -222,21 +236,39 @@ internal object RichBlockParser {
                     is JsonObject -> {
                         val url = elem.stringProp("url", "src", "path", "image", "uri", "link", "href")
                             ?: return@mapNotNull null
-                        val caption = elem.stringProp("caption", "alt", "title", "label", "description", "desc", "text")
-                        val ratio = elem.floatProp("aspectRatio", "ratio")
+                        val titleText = elem.stringProp("title", "name")
+                        val caption = elem.stringProp("caption", "alt", "label", "description", "desc", "text")
+                        val author = elem.stringProp("author", "artist", "creator", "userName", "user")
+                        val meta = elem.stringProp("meta", "likes", "bookmarks", "stats", "source_site", "site")
+                        val referer = elem.stringProp("referer", "referrer")
+                        val fallbackUrl = elem.stringProp("fallback_url", "fallbackUrl", "thumb", "thumbnail", "turl")
+                        val sourceUrl = elem.stringProp("source_url", "sourceUrl", "pageUrl", "purl")
+                        val ratio = elem.floatProp("aspectRatio", "aspect_ratio", "ratio")
                             ?.takeIf { it.isFinite() && it > 0.1f && it < 10f }
                         ImageGridItemSpec(
                             url = url,
-                            caption = caption,
+                            caption = caption ?: titleText,
                             aspectRatio = ratio,
+                            title = titleText,
+                            author = author,
+                            meta = meta,
+                            referer = referer,
+                            fallbackUrl = fallbackUrl,
+                            sourceUrl = sourceUrl,
                         )
                     }
                     else -> null
                 }
             }
-            .take(4)
+            .take(8)
         if (items.isEmpty()) return null
-        return ImageGridSpec(title = title, items = items)
+        return ImageGridSpec(
+            title = title,
+            items = items,
+            layout = layout,
+            subtitle = subtitle,
+            badge = badge,
+        )
     }
 
     private fun JsonObject.stringProp(vararg keys: String): String? =
@@ -301,10 +333,16 @@ internal object RichBlockParser {
                 ?: return@mapIndexedNotNull null
             val id = item.id?.trim()?.takeIf { it.isNotEmpty() } ?: "field_${index + 1}"
             val options = parseUiOptions(item.options ?: item.choices)
+            val linkUrl = if (kind == UiControlKind.Link) {
+                (item.url ?: item.href ?: item.link)?.let(::safeLinkUrl)
+                    ?: return@mapIndexedNotNull null
+            } else {
+                null
+            }
             when (kind) {
                 UiControlKind.Radio, UiControlKind.Checkbox, UiControlKind.Segmented ->
                     if (options.isEmpty()) return@mapIndexedNotNull null
-                UiControlKind.Slider, UiControlKind.TextInput -> Unit
+                UiControlKind.Slider, UiControlKind.TextInput, UiControlKind.Link -> Unit
             }
             val safeMin = item.min.takeIf { it.isFinite() } ?: 0f
             val safeMax = item.max.takeIf { it.isFinite() && it > safeMin } ?: (safeMin + 100f)
@@ -324,6 +362,8 @@ internal object RichBlockParser {
                 unit = item.unit?.trim()?.takeIf { it.isNotEmpty() },
                 placeholder = item.placeholder?.trim()?.takeIf { it.isNotEmpty() },
                 multiline = item.multiline,
+                url = linkUrl,
+                buttonText = (item.buttonText ?: item.actionText)?.trim()?.takeIf { it.isNotEmpty() },
             )
         }
         if (controls.isEmpty()) return null
@@ -343,6 +383,7 @@ internal object RichBlockParser {
             "segmented", "segment", "toggle", "tabs" -> UiControlKind.Segmented
             "slider", "range", "number" -> UiControlKind.Slider
             "input", "text", "text_input", "textinput", "textarea" -> UiControlKind.TextInput
+            "link", "url", "action_link", "deeplink", "open_url" -> UiControlKind.Link
             else -> null
         }
 
@@ -480,6 +521,11 @@ internal object RichBlockParser {
         val unit: String? = null,
         val placeholder: String? = null,
         val multiline: Boolean = false,
+        val url: String? = null,
+        val href: String? = null,
+        val link: String? = null,
+        val buttonText: String? = null,
+        val actionText: String? = null,
     )
 
     @Serializable

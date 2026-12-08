@@ -25,6 +25,7 @@ internal class AgentTraceFormatter {
         when (toolCall.name) {
             BROWSER_TOOL_NAME -> summarizeBrowserArguments(toolCall.argumentsJson)
             "web_search" -> AppStrings.get(R.string.trace_arg_web_search, "搜索网页")
+            "image_search" -> AppStrings.get(R.string.trace_arg_image_search, "搜索图片")
             "fetch_url" -> summarizeFetchArguments(toolCall.argumentsJson)
             "open_uri" -> summarizeOpenUriArguments(toolCall.argumentsJson)
             in AgentTerminalToolCatalog.names -> summarizeTerminalArguments(toolCall.name, toolCall.argumentsJson)
@@ -118,7 +119,9 @@ internal class AgentTraceFormatter {
             "plugin_list" -> "查看已安装插件"
             "plugin_validate" -> "校验插件代码与规范"
             "plugin_stage_install" -> "打包暂存插件待确认"
-            else -> {
+            else -> if (toolCall.name.startsWith("plugin_")) {
+                summarizePluginToolArguments(toolCall.name, toolCall.argumentsJson)
+            } else {
                 val label = DEVICE_ACTION_LABELS[toolCall.name]?.resolve()
                     ?: AgentPhoneToolCatalog.entries.firstOrNull { it.name == toolCall.name }?.title
                     ?: io.github.mangi.eta.agent.context.PersonalSearchTools.searches.firstOrNull { it.name == toolCall.name }?.title
@@ -140,6 +143,19 @@ internal class AgentTraceFormatter {
                 }
             }
         }
+
+    private fun summarizePluginToolArguments(modelToolName: String, argumentsJson: String): String {
+        val rawName = PLUGIN_TOOL_NAME_REGEX.matchEntire(modelToolName)?.groupValues?.getOrNull(1)
+            ?: modelToolName.removePrefix("plugin_")
+        val label = PLUGIN_TOOL_LABELS[rawName] ?: "插件 · $rawName"
+        val hint = runCatching {
+            val obj = JSONObject(argumentsJson)
+            PLUGIN_ARG_HINT_KEYS.firstNotNullOfOrNull { key ->
+                sanitizeSummaryValue(obj.optString(key), MAX_QUERY_SUMMARY_CHARS).takeIf { it.isNotEmpty() }
+            }
+        }.getOrNull()
+        return if (hint != null) "$label · $hint" else label
+    }
 
     /** 命令以脱敏后的用户可见投影进入运行轨迹；日志仍只记录长度。 */
     fun displayCommand(toolCall: AgentModelClient.ToolCall): String? =
@@ -456,13 +472,27 @@ internal class AgentTraceFormatter {
         val done = AppStrings.get(R.string.trace_res_done, "完成")
         if (json == null) return done
         if (!json.optBoolean("ok", true)) {
-            val failedLabel = if (toolName == "web_search") {
-                AppStrings.get(R.string.trace_res_web_search_failed, "网页搜索失败")
-            } else {
-                AppStrings.get(R.string.trace_res_web_fetch_failed, "网页读取失败")
+            val failedLabel = when (toolName) {
+                "web_search" -> AppStrings.get(R.string.trace_res_web_search_failed, "网页搜索失败")
+                "image_search" -> AppStrings.get(R.string.trace_res_image_search_failed, "图片搜索失败")
+                else -> AppStrings.get(R.string.trace_res_web_fetch_failed, "网页读取失败")
             }
             val code = json.optString("code").takeIf { it.matches(Regex("[A-Z][A-Z0-9_]{0,79}")) }
             return listOfNotNull(failedLabel, code?.let { "code=$it" }).joinToString(" · ")
+        }
+        if (toolName == "image_search") {
+            val count = json.optJSONArray("results")?.length() ?: json.firstNonNegativeInt("count")
+            return when (count) {
+                null -> done
+                0 -> AppStrings.get(R.string.trace_res_no_results, "未找到相关结果")
+                else -> AppStrings.quantity(
+                    R.plurals.trace_res_image_search_found,
+                    count,
+                    "找到 %1\$d 张图片",
+                    "找到 %1\$d 张图片",
+                    count,
+                )
+            }
         }
         if (toolName == "web_search") {
             val count = json.optJSONArray("results")?.length() ?: json.firstNonNegativeInt("count")
@@ -1082,6 +1112,33 @@ internal class AgentTraceFormatter {
         const val MAX_LISTED_APP_NAMES = 3
         const val MAX_TERMINAL_PREVIEW_LINES = 10
         const val MAX_TERMINAL_PREVIEW_CHARS = 800
+        val PLUGIN_TOOL_NAME_REGEX = Regex("""^plugin_(.+)_[0-9a-f]{8}$""")
+        val PLUGIN_ARG_HINT_KEYS = listOf(
+            "keyword",
+            "query",
+            "up_name",
+            "bvid",
+            "mid",
+            "illust_id",
+            "note_url",
+            "url",
+            "path",
+            "repo",
+        )
+        val PLUGIN_TOOL_LABELS = mapOf(
+            "bili_search" to "B站搜索",
+            "bili_user_videos" to "B站 UP 主投稿",
+            "bili_video_info" to "B站视频详情",
+            "pixiv_search" to "Pixiv 搜图",
+            "pixiv_download" to "Pixiv 下载原图",
+            "xhs_fetch_note" to "小红书笔记",
+            "xhs_download_image" to "小红书保存图片",
+            "github_search_repos" to "GitHub 搜仓库",
+            "github_get_issue" to "GitHub 读 Issue",
+            "github_read_file" to "GitHub 读文件",
+            "site_fetch_page" to "抓取网页正文",
+            "site_extract_images" to "提取网页图片",
+        )
         val SENSITIVE_ASSIGNMENT = Regex(
             """(?i)\b([A-Z0-9_]*(?:API[_-]?KEY|ACCESS[_-]?TOKEN|AUTH[_-]?TOKEN|TOKEN|PASSWORD|PASSWD|SECRET)[A-Z0-9_]*)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s;&|]+)"""
         )

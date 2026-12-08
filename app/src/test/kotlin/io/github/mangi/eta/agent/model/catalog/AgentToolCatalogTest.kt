@@ -218,7 +218,7 @@ class AgentToolCatalogTest {
     )
 
     private companion object {
-        val BROWSER_TOOLS = setOf("browser_use", "web_search", "fetch_url")
+        val BROWSER_TOOLS = setOf("browser_use", "web_search", "image_search", "fetch_url")
         val TERMINAL_TOOLS = setOf(
             "read_image",
             "terminal",

@@ -116,7 +116,7 @@ internal object McpServerRepository {
         val previousToken = secretStore.bearerToken(serverId)
         secretStore.clear(serverId)
         try {
-            require(dao().delete(serverId) == 1) {
+            require(dao().deleteWithChunks(serverId) == 1) {
                 AppStrings.get(R.string.repo_err_mcp_server_not_found, "MCP 服务器不存在")
             }
         } catch (failure: Throwable) {

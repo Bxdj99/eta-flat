@@ -106,6 +106,8 @@ internal class ChatImagePreviewer {
         sourceBoundsProvider: ((Int) -> Rect?)? = null,
         sourceCornerRadius: Dp = 16.dp,
         onEditImage: ((String) -> Unit)? = null,
+        referers: List<String?> = emptyList(),
+        fallbacks: List<String?> = emptyList(),
     ) {
         if (images.isEmpty()) return
         val safeIndex = initialIndex.coerceIn(0, images.lastIndex)
@@ -119,6 +121,8 @@ internal class ChatImagePreviewer {
             sourceBoundsProvider = sourceBoundsProvider,
             sourceCornerRadius = sourceCornerRadius,
             onEditImage = onEditImage,
+            referers = referers.toList(),
+            fallbacks = fallbacks.toList(),
         )
         targetOpen = true
     }
@@ -154,6 +158,8 @@ internal class ChatImagePreviewRequest(
     val sourceBoundsProvider: ((Int) -> Rect?)?,
     val sourceCornerRadius: Dp,
     val onEditImage: ((String) -> Unit)? = null,
+    val referers: List<String?> = emptyList(),
+    val fallbacks: List<String?> = emptyList(),
 )
 
 internal val LocalChatImagePreviewer = compositionLocalOf<ChatImagePreviewer?> { null }
@@ -245,7 +251,12 @@ private fun ChatImageViewerOverlay(
             },
     ) {
         if (request.images.size == 1) {
-            val bitmap = rememberChatImageBitmap(request.images[0], maxDimensionPx = 2560)
+            val bitmap = rememberChatImageBitmap(
+                source = request.images[0],
+                maxDimensionPx = 2560,
+                referer = request.referers.getOrNull(0),
+                fallbackUrl = request.fallbacks.getOrNull(0),
+            )
             val sourceRect = request.sourceBoundsProvider?.invoke(0)?.translate(
                 translateX = -hostWindowOffset.x,
                 translateY = -hostWindowOffset.y,
@@ -278,7 +289,12 @@ private fun ChatImageViewerOverlay(
                 userScrollEnabled = pagerScrollEnabled,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
-                val bitmap = rememberChatImageBitmap(request.images[page], maxDimensionPx = 2560)
+                val bitmap = rememberChatImageBitmap(
+                    source = request.images[page],
+                    maxDimensionPx = 2560,
+                    referer = request.referers.getOrNull(page),
+                    fallbackUrl = request.fallbacks.getOrNull(page),
+                )
                 val sourceRect = if (pagerState.currentPage == page) {
                     request.sourceBoundsProvider?.invoke(page)?.translate(
                         translateX = -hostWindowOffset.x,
@@ -330,7 +346,10 @@ private fun ChatImageViewerOverlay(
             }
         }
 
-        val currentSource = request.images.getOrNull(previewer.activePage)
+        val currentPage = previewer.activePage
+        val currentSource = request.images.getOrNull(currentPage)
+        val currentReferer = request.referers.getOrNull(currentPage)
+        val currentFallback = request.fallbacks.getOrNull(currentPage)
         if (!currentSource.isNullOrBlank()) {
             val viewerContext = LocalContext.current
             val viewerResources = LocalResources.current
@@ -361,7 +380,12 @@ private fun ChatImageViewerOverlay(
                         viewerScope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 val resolvedSource = if (ChatNetworkImageLoader.isHttpUrl(currentSource)) {
-                                    ChatNetworkImageLoader.ensureCachedFile(viewerContext, currentSource)?.absolutePath
+                                    ChatNetworkImageLoader.ensureCachedFile(
+                                        context = viewerContext,
+                                        url = currentSource,
+                                        referer = currentReferer,
+                                        fallbackUrl = currentFallback,
+                                    )?.absolutePath
                                 } else {
                                     currentSource
                                 }
@@ -396,7 +420,12 @@ private fun ChatImageViewerOverlay(
                         viewerScope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 val resolvedSource = if (ChatNetworkImageLoader.isHttpUrl(currentSource)) {
-                                    ChatNetworkImageLoader.ensureCachedFile(viewerContext, currentSource)?.absolutePath
+                                    ChatNetworkImageLoader.ensureCachedFile(
+                                        context = viewerContext,
+                                        url = currentSource,
+                                        referer = currentReferer,
+                                        fallbackUrl = currentFallback,
+                                    )?.absolutePath
                                 } else {
                                     currentSource
                                 }

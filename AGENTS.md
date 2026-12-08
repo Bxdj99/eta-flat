@@ -6,10 +6,10 @@
 
 ## 1. 项目定位与 Git 工作流
 
-- **项目说明**：基于 `Mangi-11/Eta`（`v4.0.0`）持续演进（当前 `v4.1.0`）的极简扁平 UI、聊天背景自定义、原生富格式渲染、轻量 QuickJS-NG 插件底座与实时任务清单客户端（桌面显示名 `Eta Flat`）。
+- **项目说明**：基于 `Mangi-11/Eta`（`v4.0.0`）持续演进（当前 `v4.2.1`）的极简扁平 UI、聊天背景自定义、原生富格式渲染、轻量 QuickJS-NG 插件底座与实时任务清单客户端（桌面显示名 `Eta Flat`）。仓库仅托管源码与 `update.json` / `CHANGELOG.md`，不提交或上传编译产物 APK，发布包统一走双网盘。
 - **活跃主开发分支**：`feat/chat-flat-rich-ui`（远端默认分支）。
 - **远端仓库布局**：
-  - `origin`：`https://github.com/w3139808284-sys/eta-flat.git`（Eta Flat 公开衍生仓库，所有新增功能提交与推送均指向此处）
+  - `origin`：`https://github.com/ZhengNan-dev/eta-flat.git`（Eta Flat 公开衍生仓库，所有新增功能提交与推送均指向此处）
   - `upstream`：`https://github.com/Mangi-11/Eta.git`（上游原作者仓库，可按需 `git fetch upstream` 同步原版修复）
 - **敏感文件安全红线**：
   - 根目录 `eta-personal-release.jks`、`keystore.properties`、`local.properties` 已由 `.gitignore` 严格忽略。

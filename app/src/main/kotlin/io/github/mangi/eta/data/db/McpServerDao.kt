@@ -42,6 +42,13 @@ internal interface McpServerDao : ChunkedTextDao {
     @Query("DELETE FROM mcp_servers WHERE id = :id")
     suspend fun delete(id: String): Int
 
+    @Transaction
+    suspend fun deleteWithChunks(id: String): Int {
+        deleteTextChunks("mcp_servers", id, "tools")
+        deleteTextChunks("mcp_servers", id, "enabled_tools")
+        return delete(id)
+    }
+
     suspend fun storeServer(row: McpServerEntity): McpServerEntity = row.copy(
         toolsJson = storeText("mcp_servers", row.id, "tools", row.toolsJson),
         enabledToolNamesJson = storeText("mcp_servers", row.id, "enabled_tools", row.enabledToolNamesJson),

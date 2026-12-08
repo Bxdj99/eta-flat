@@ -9,6 +9,8 @@ import android.provider.OpenableColumns
 import android.util.Base64
 import io.github.mangi.eta.agent.device.BoundedFileCopy
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.core.safeLogType
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -138,8 +140,8 @@ internal object AgentImageCodec {
             )
         }
         val appContext = context.applicationContext
-        val stagingDirectory = File(appContext.filesDir, STAGED_ATTACHMENT_DIR)
-        if (!stagingDirectory.isDirectory && !stagingDirectory.mkdirs()) {
+        val stagingDirectory = resolveWritableStagingDirectory(appContext) ?: run {
+            AndroidAgentLogger.warn("stageAttachment failed: stage=staging_dir_unwritable")
             return StageResult.InvalidImage
         }
         cleanupStaleStagedAttachments(stagingDirectory)
@@ -149,7 +151,10 @@ internal object AgentImageCodec {
         return try {
             val mimeHint = when {
                 trimmed.startsWith("data:image/", ignoreCase = true) -> {
-                    val decoded = decodeDataUrlBytes(trimmed) ?: return StageResult.InvalidImage
+                    val decoded = decodeDataUrlBytes(trimmed) ?: run {
+                        AndroidAgentLogger.warn("stageAttachment failed: stage=data_url_decode_failed")
+                        return StageResult.InvalidImage
+                    }
                     stagedFile.outputStream().use { output ->
                         BoundedFileCopy.copyWithStorageReserve(
                             input = decoded.inputStream(),
@@ -165,12 +170,20 @@ internal object AgentImageCodec {
                     when (uri.scheme) {
                         "content" -> {
                             copyContentUriToFile(appContext, uri, stagedFile, stagingDirectory)
-                                ?: return StageResult.InvalidImage
+                                ?: run {
+                                    AndroidAgentLogger.warn(
+                                        "stageAttachment failed: stage=uri_copy_failed scheme=content authority=${uri.authority.orEmpty()}",
+                                    )
+                                    return StageResult.InvalidImage
+                                }
                             runCatching { appContext.contentResolver.getType(uri) }.getOrNull().orEmpty()
                         }
                         "file" -> {
                             val file = uri.path?.let(::File)?.takeIf(File::isFile)
-                                ?: return StageResult.InvalidImage
+                                ?: run {
+                                    AndroidAgentLogger.warn("stageAttachment failed: stage=file_missing scheme=file")
+                                    return StageResult.InvalidImage
+                                }
                             file.inputStream().use { input ->
                                 stagedFile.outputStream().use { output ->
                                     BoundedFileCopy.copyWithStorageReserve(
@@ -185,7 +198,12 @@ internal object AgentImageCodec {
                         }
                         else -> {
                             val file = File(trimmed).takeIf(File::isFile)
-                                ?: return StageResult.InvalidImage
+                                ?: run {
+                                    AndroidAgentLogger.warn(
+                                        "stageAttachment failed: stage=file_missing scheme=${uri.scheme ?: "path"}",
+                                    )
+                                    return StageResult.InvalidImage
+                                }
                             file.inputStream().use { input ->
                                 stagedFile.outputStream().use { output ->
                                     BoundedFileCopy.copyWithStorageReserve(
@@ -206,12 +224,16 @@ internal object AgentImageCodec {
             completed = true
             StageResult.Success(inspected)
         } catch (_: BoundedFileCopy.InsufficientStorageException) {
+            AndroidAgentLogger.warn("stageAttachment failed: stage=insufficient_storage")
             StageResult.InsufficientStorage
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            AndroidAgentLogger.warn("stageAttachment failed: stage=exception type=${error.safeLogType()}")
             StageResult.InvalidImage
-        } catch (_: SecurityException) {
+        } catch (error: SecurityException) {
+            AndroidAgentLogger.warn("stageAttachment failed: stage=exception type=${error.safeLogType()}")
             StageResult.InvalidImage
-        } catch (_: RuntimeException) {
+        } catch (error: RuntimeException) {
+            AndroidAgentLogger.warn("stageAttachment failed: stage=exception type=${error.safeLogType()}")
             StageResult.InvalidImage
         } finally {
             if (!completed) stagedFile.delete()
@@ -465,7 +487,10 @@ internal object AgentImageCodec {
         mimeHint: String,
     ): AgentModelClient.ModelImage? {
         val length = file.length()
-        if (!file.isFile || length <= 0L) return null
+        if (!file.isFile || length <= 0L) {
+            AndroidAgentLogger.warn("stageAttachment failed: stage=empty_staged_file bytes=$length")
+            return null
+        }
         val header = file.inputStream().use { input ->
             val buf = ByteArray(HEADER_MAGIC_BYTES)
             var offset = 0
@@ -475,11 +500,27 @@ internal object AgentImageCodec {
                 offset += read
             }
             if (offset == 0) null else buf.copyOf(offset)
-        } ?: return null
-        if (!header.hasSupportedImageMagic()) return null
+        } ?: run {
+            AndroidAgentLogger.warn("stageAttachment failed: stage=header_read_empty")
+            return null
+        }
+        if (!header.hasSupportedImageMagic()) {
+            val hex = header.joinToString("") { "%02x".format(it) }
+            AndroidAgentLogger.warn("stageAttachment failed: stage=magic_rejected hex=$hex mime=$mimeHint")
+            return null
+        }
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, options)
-        if (options.outWidth <= 0 || options.outHeight <= 0) return null
+        val fallbackBounds = if (options.outWidth > 0 && options.outHeight > 0) {
+            options.outWidth to options.outHeight
+        } else {
+            AgentModelImageEncoder.decodeFileBoundsWithFallback(file)
+        }
+        if (fallbackBounds == null) {
+            AndroidAgentLogger.warn("stageAttachment failed: stage=bounds_failed bytes=$length mime=$mimeHint")
+            return null
+        }
+        val (width, height) = fallbackBounds
         val mime = options.outMimeType
             ?.takeIf { it.isNotBlank() }
             ?: mimeHint.normalizedAgentImageMimeType()
@@ -487,10 +528,33 @@ internal object AgentImageCodec {
             reference = reference,
             mimeType = mime,
             bytes = length.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            width = options.outWidth,
-            height = options.outHeight,
+            width = width,
+            height = height,
             source = source,
         )
+    }
+
+    private fun resolveWritableStagingDirectory(appContext: Context): File? {
+        val candidates = listOf(
+            File(appContext.filesDir, STAGED_ATTACHMENT_DIR),
+            File(appContext.cacheDir, STAGED_ATTACHMENT_DIR),
+        )
+        for (dir in candidates) {
+            if (dir.exists() && !dir.isDirectory) {
+                runCatching { dir.delete() }
+            }
+            if (!dir.isDirectory && !dir.mkdirs()) {
+                continue
+            }
+            val probe = File(dir, ".write-probe-${UUID.randomUUID()}")
+            val writable = runCatching {
+                probe.createNewFile().also { created ->
+                    if (created) probe.delete()
+                }
+            }.getOrDefault(false)
+            if (writable) return dir
+        }
+        return null
     }
 
     private fun decodeDataUrlBytes(dataUrl: String): ByteArray? {

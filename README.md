@@ -5,16 +5,24 @@
 >
 > 本仓库 **Eta Flat** 是基于原作者 [@Mangi-11](https://github.com/Mangi-11) 的开源项目 **[Mangi-11/Eta](https://github.com/Mangi-11/Eta)** 开发的**第三方非官方衍生修改版**（最近修改日期：2026-12），保留原作者全部版权声明并继续依据 **GNU General Public License v3.0（[LICENSE](LICENSE)）** 公开发布完整修改后源码与构建脚本。
 >
-> - **责任与反馈边界**：本衍生分支的所有 UI 调整、新增功能与打包变体均由本仓库独立维护，与上游作者无关。**使用 Eta Flat 遇到的问题请反馈至本仓库，切勿向上游 `Mangi-11/Eta` 提交 Issue。**（说明：应用内「关于 → 问题反馈 / 检查更新」暂仍指向上游仓库，敬请留意。）
+> - **责任与反馈边界**：本衍生分支的所有 UI 调整、新增功能与打包变体均由本仓库独立维护，与上游作者无关。**使用 Eta Flat 遇到的问题请通过应用内「设置 → 问题反馈」（兔小巢 / [本仓库 Issues](https://github.com/ZhengNan-dev/eta-flat/issues)）提交，切勿向上游 `Mangi-11/Eta` 提交 Issue。**
+
+### 下载与更新规则
+
+> **重要说明：本仓库仅托管源码、构建脚本与版本清单（[update.json](update.json) / [CHANGELOG.md](CHANGELOG.md)），不再上传或分发编译好的 APK 至 GitHub Releases。**
+
+- **安装包下载（双网盘分发）**：
+  - 夸克网盘：<https://pan.quark.cn/s/402523643d68>
+  - 百度网盘：<https://pan.baidu.com/s/1zrte_j3EfO3IE7GxD2kMuQ?pwd=af50>（提取码：`af50`）
+- **应用内检查更新**：App 内置更新器优先通过国内无缓存实时镜像（`gh-proxy.com` / `ghfast.top` / `ghproxy.net`）读取仓内 [update.json](update.json)，比对 `versionCode` 与版本号后直接展示更新日志与双网盘跳转入口。
 
 ### 相对上游原版的主要修改
 
 - **极简扁平界面（FlatMinimal）**：重构对话主界面、胶囊式可扩展输入栏、Grok 风格极简侧边栏停靠栏与可搜索扁平设置页；扁平模式下跳过全屏毛玻璃离屏采样，专注轻量化与流畅帧率。
 - **自定义聊天背景与消息质感**：支持纯色、渐变预设及自定义壁纸，支持背景模糊度与消息卡片透明度调节。
-- **原生富格式 Markdown 与实时任务清单**：增强折线/柱状/环形图表、离线 Mermaid 预览、交互表单、可编辑文档块、图集网格以及底部可折叠实时任务进度条。
-- **交互细节增强（v4.1.0）**：支持聊天消息正文长按直接划选文字 **「引用追问」**、统一消息底部操作菜单，以及可选的**消息发送时间显示**（Room 数据库 `v31 → v32` 无损迁移）。
-- **实验性 QuickJS-NG 轻量插件底座（v4.1.0）**：内置 `arm64-v8a` QuickJS-NG 沙盒引擎，支持 `.etaplugin` / `.zip` 导入与 AI 辅助生成并经由确认卡片安装。
-- **独立共存变体（`coexist`）**：新增 `io.github.mangi.eta.coexist`（桌面显示名 `Eta Flat`），可与上游原版 `Eta` 同机共存安装；主线核心架构与 `ETA_PACKAGE` 约束保持兼容，详见 [AGENTS.md](AGENTS.md)。
+- **原生富格式 Markdown 与实时任务清单**：增强折线/柱状/环形图表、离线 Mermaid 预览、交互表单、可编辑文档块、图集网格（含 `image_search` 搜图、`eta-gallery` 叠卡浏览与 `eta-ui` 直跳）以及底部可折叠实时任务进度条。
+- **交互与插件生态（v4.1.0 – v4.2.0）**：支持聊天正文长按划选「引用追问」、统一消息操作面板、消息时间显示（Room `v31 → v32`）；内置 `arm64-v8a` QuickJS-NG 沙盒引擎、Custom Web Connector 插件连接器中心、Web 登录态授权存储与权限详情管理。
+- **独立稳定与安全增强（v4.2.0）**：新增纯本地崩溃捕获自救页（`CrashReportStore` / `:crash` 独立进程）与诊断包一键导出、外链安全跳转策略（`SafeUriHandlerHost`），以及独立共存变体 `Eta Flat`（`io.github.mangi.eta.coexist`，系统作用域完全隔离），详见 [AGENTS.md](AGENTS.md) 与 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 新增第三方组件与原生库源码说明
 
@@ -99,33 +107,6 @@ Eta 对标手机厂商预装的一方系统助手，围绕 Android 系统服务�
 - **情感陪伴与酒馆生态**：支持创建角色并兼容酒馆（SillyTavern）生态，支持 PNG / JSON 角色卡导入导出、用户人设、内嵌世界书、独立剧情记忆与回复原位编辑重生成；角色会话同样可结合手机个人上下文并调用工具，兼顾情感陪伴与实际办事。
 - **记忆与扩展**：支持 `MEMORY.md` 长期记忆、GitHub / ZIP 安装 Skills 与 Streamable HTTP MCP 远程工具。
 - **日常体验**：支持运行中排队与实时插话（Steer）、对话分支、原生 LaTeX 数学公式渲染、基于 **Miuix** 的原生质感界面与简/繁/英三语界面。
-
-## Eta Flat
-
-> [!IMPORTANT]
-> **衍生项目与开源协议声明（GNU GPL v3.0）**
->
-> 本仓库 **Eta Flat** 是基于原作者 [@Mangi-11](https://github.com/Mangi-11) 的开源项目 **[Mangi-11/Eta](https://github.com/Mangi-11/Eta)** 开发的**第三方非官方衍生修改版**（最近修改日期：2026-12），保留原作者全部版权声明并继续依据 **GNU General Public License v3.0（[LICENSE](LICENSE)）** 公开发布完整修改后源码与构建脚本。
->
-> - **责任与反馈边界**：本衍生分支的所有 UI 调整、新增功能与打包变体均由本仓库独立维护，与上游作者无关。**使用 Eta Flat 遇到的问题请反馈至本仓库，切勿向上游 `Mangi-11/Eta` 提交 Issue。**（说明：应用内「关于 → 问题反馈 / 检查更新」暂仍指向上游仓库，敬请留意。）
-
-### 相对上游原版的主要修改
-
-- **极简扁平界面（FlatMinimal）**：重构对话主界面、胶囊式可扩展输入栏、Grok 风格极简侧边栏停靠栏与可搜索扁平设置页；扁平模式下跳过全屏毛玻璃离屏采样，专注轻量化与流畅帧率。
-- **自定义聊天背景与消息质感**：支持纯色、渐变预设及自定义壁纸，支持背景模糊度与消息卡片透明度调节。
-- **原生富格式 Markdown 与实时任务清单**：增强折线/柱状/环形图表、离线 Mermaid 预览、交互表单、可编辑文档块、图集网格以及底部可折叠实时任务进度条。
-- **交互细节增强（v4.1.0）**：支持聊天消息正文长按直接划选文字 **「引用追问」**、统一消息底部操作菜单，以及可选的**消息发送时间显示**（Room 数据库 `v31 → v32` 无损迁移）。
-- **实验性 QuickJS-NG 轻量插件底座（v4.1.0）**：内置 `arm64-v8a` QuickJS-NG 沙盒引擎，支持 `.etaplugin` / `.zip` 导入与 AI 辅助生成并经由确认卡片安装。
-- **独立共存变体（`coexist`）**：新增 `io.github.mangi.eta.coexist`（桌面显示名 `Eta Flat`），可与上游原版 `Eta` 同机共存安装；主线核心架构与 `ETA_PACKAGE` 约束保持兼容，详见 [AGENTS.md](AGENTS.md)。
-
-### 新增第三方组件与原生库源码说明
-
-- **[QuickJS-NG](https://github.com/quickjs-ng/quickjs)**（MIT License，许可文件见 [quickjs-ng-MIT.txt](app/src/main/assets/licenses/quickjs-ng-MIT.txt)）：预编译原生库 [libeta_quickjs.so](app/src/main/jniLibs/arm64-v8a/libeta_quickjs.so) 基于上游 commit `6ec23107805f2bec02cd06d70eceee037c6095b9` 与本地 JNI 桥接源码 [eta_quickjs_jni.c](scripts/native/quickjs/eta_quickjs_jni.c) 编译而成，可通过 [build-quickjs-native.ps1](scripts/build-quickjs-native.ps1) 完整复现。
-- **[Mermaid](https://github.com/mermaid-js/mermaid)**（MIT License，许可文件见 [mermaid-MIT.txt](app/src/main/assets/licenses/mermaid-MIT.txt)）：离线图渲染脚本位于 [app/src/main/assets/mermaid/](app/src/main/assets/mermaid/)。
-
----
-
-以下为上游 **[Mangi-11/Eta](https://github.com/Mangi-11/Eta)** 原始说明文档：
 
 # Eta 的定位
 

@@ -1,11 +1,13 @@
 package io.github.mangi.eta.agent.plugin.runtime
 
 import android.content.Context
+import io.github.mangi.eta.agent.plugin.connector.BuiltinConnectors
 import io.github.mangi.eta.agent.plugin.js.PluginJsEngine
 import io.github.mangi.eta.agent.plugin.js.QuickJsPluginJsEngine
 import io.github.mangi.eta.agent.plugin.model.InstalledPluginRecord
 import io.github.mangi.eta.agent.plugin.model.PendingPluginInstall
 import io.github.mangi.eta.agent.plugin.model.PluginManifest
+import io.github.mangi.eta.agent.plugin.model.PluginManifestParser
 import io.github.mangi.eta.agent.plugin.model.PluginPermission
 import io.github.mangi.eta.agent.plugin.model.PluginSurface
 import io.github.mangi.eta.agent.plugin.model.PluginToolDeclaration
@@ -35,6 +37,7 @@ internal class PluginManager private constructor(
     private val stagingRoot = File(appContext.cacheDir, "plugin_staging")
     private val registryStore = PluginRegistryStore(File(pluginsRoot, "registry.json"))
     private val validator = PluginValidator(jsEngine)
+    val authStore = PluginAuthStore(appContext)
     private val mutationLock = Any()
 
     private val _plugins = MutableStateFlow<List<InstalledPluginRecord>>(emptyList())
@@ -46,8 +49,28 @@ internal class PluginManager private constructor(
 
     fun refresh(): List<InstalledPluginRecord> = synchronized(mutationLock) {
         val current = registryStore.readAll().filter { pluginDir(it.manifest.id).isDirectory }
-        _plugins.value = current
-        current
+        val updated = syncInstalledBuiltinConnectors(current)
+        _plugins.value = updated
+        updated
+    }
+
+    private fun syncInstalledBuiltinConnectors(
+        records: List<InstalledPluginRecord>,
+    ): List<InstalledPluginRecord> {
+        var latest = records
+        records.forEach { rec ->
+            if (!rec.manifest.builtin) return@forEach
+            val template = BuiltinConnectors.findById(rec.manifest.id) ?: return@forEach
+            if (rec.manifest.version == template.version) return@forEach
+            runCatching {
+                installFromFiles(template.files, rec.source.ifBlank { "内置连接器" })
+                latest = registryStore.readAll().filter { pluginDir(it.manifest.id).isDirectory }
+                logger.info("PluginManager: 自动无损更新内置连接器 ${rec.manifest.id} ${rec.manifest.version} -> ${template.version}")
+            }.onFailure { err ->
+                logger.warn("PluginManager: 自动更新内置连接器失败 ${rec.manifest.id}: ${err.message}")
+            }
+        }
+        return latest
     }
 
     fun listPlugins(): List<InstalledPluginRecord> = synchronized(mutationLock) {
@@ -71,6 +94,32 @@ internal class PluginManager private constructor(
         val tempDir = File(stagingRoot, "import-${UUID.randomUUID()}")
         try {
             PluginPackageArchive.unpackToDirectory(input, tempDir)
+            val validation = validator.validateDirectory(tempDir)
+            if (!validation.ok || validation.manifest == null) {
+                throw IllegalArgumentException(validation.errors.joinToString("\n").ifEmpty { "插件校验失败" })
+            }
+            return commitDirectory(tempDir, validation.manifest, sourceLabel)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    fun installFromFiles(
+        files: Map<String, String>,
+        sourceLabel: String = "内置连接器",
+    ): InstalledPluginRecord {
+        val tempDir = File(stagingRoot, "files-${UUID.randomUUID()}")
+        try {
+            tempDir.mkdirs()
+            val rootCanonical = tempDir.canonicalFile
+            val rootPrefix = rootCanonical.path.let { if (it.endsWith(File.separator)) it else it + File.separator }
+            files.forEach { (relPath, content) ->
+                require(PluginManifestParser.isSafeRelativePath(relPath)) { "非法插件文件路径: $relPath" }
+                val target = File(rootCanonical, relPath).canonicalFile
+                require(target.path.startsWith(rootPrefix)) { "文件路径越出目录: $relPath" }
+                target.parentFile?.mkdirs()
+                target.writeText(content, Charsets.UTF_8)
+            }
             val validation = validator.validateDirectory(tempDir)
             if (!validation.ok || validation.manifest == null) {
                 throw IllegalArgumentException(validation.errors.joinToString("\n").ifEmpty { "插件校验失败" })
@@ -250,6 +299,7 @@ internal class PluginManager private constructor(
         _plugins.value = next
         pluginDir(pluginId).deleteRecursively()
         storageFile(pluginId).delete()
+        authStore.clearTokens(pluginId)
     }
 
     fun recordExecutionOutcome(pluginId: String, success: Boolean, errorMessage: String? = null) {
@@ -315,6 +365,7 @@ internal class PluginManager private constructor(
                         val res = session.eval(code, filename, bridge, PluginJsEngine.DEFAULT_UI_TIMEOUT_MS)
                         if (!res.ok) error(res.error ?: "include 执行失败")
                     },
+                    authStore = authStore,
                 )
                 val initRes = session.eval(
                     code = entryFile.readText(Charsets.UTF_8),
@@ -393,6 +444,7 @@ internal class PluginManager private constructor(
                         val res = session.eval(code, filename, bridge, PluginJsEngine.DEFAULT_TOOL_TIMEOUT_MS)
                         if (!res.ok) error(res.error ?: "include 执行失败")
                     },
+                    authStore = authStore,
                 )
                 val initRes = session.eval(
                     code = entryFile.readText(Charsets.UTF_8),
@@ -488,6 +540,7 @@ internal class PluginManager private constructor(
                         val res = session.eval(code, filename, bridge, PluginJsEngine.DEFAULT_UI_TIMEOUT_MS)
                         if (!res.ok) error(res.error ?: "include 执行失败")
                     },
+                    authStore = authStore,
                 )
                 val initRes = session.eval(
                     code = entryFile.readText(Charsets.UTF_8),

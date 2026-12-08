@@ -33,6 +33,7 @@ description: 创建、修复 Eta Flat 原生插件，或将外部插件包（dsh
   "description": "一句话说明插件用途",
   "version": "1.0.0",
   "author": "Eta User",
+  "category": "plugin",
   "entry": "main.js",
   "permissions": ["storage", "network", "tools.register"],
   "contributes": {
@@ -49,7 +50,28 @@ description: 创建、修复 Eta Flat 原生插件，或将外部插件包（dsh
 - `network`：访问公网 HTTP/HTTPS 接口（单次超时 ≤ 15s）
 - `network.local`：访问 `127.0.0.1` / `localhost` / PRoot 本地服务 / 局域网私有 IP
 - `tools.register`：向大模型注册可调用的本地插件工具
+- `auth`：启用账号连接器托管登录态（`web_login` 限白名单域名 Cookie 注入）或加密 Token（`token`）
 - `clipboard` / `chat.read` / `overlay`：预留扩展权限
+
+若制作**站点连接器**，可设置 `"category": "connector"`，在 `permissions` 加入 `"auth"` 并配置 `auth` 块：
+- **网页登录模式（`web_login`）**：用户点击内置浏览器登录后，宿主自动向 `cookie_domains` 白名单域名注入 Cookie，JS 侧不可直接读取 Cookie 原文：
+  ```json
+  "auth": {
+    "type": "web_login",
+    "login_url": "https://example.com/login",
+    "cookie_domains": ["example.com", "cdn.example.com"],
+    "check_cookie": "session_id",
+    "hint": "在内置浏览器登录后即可拉取内容"
+  }
+  ```
+- **API Token 模式（`token`）**：系统通过 Android Keystore 加密保存表单字段，供脚本调用 `Eta.auth.getField(key)` 读取：
+  ```json
+  "auth": {
+    "type": "token",
+    "hint": "填写你的访问令牌",
+    "fields": [{ "key": "token", "label": "API Token", "placeholder": "sk-...", "secret": true, "required": true }]
+  }
+  ```
 
 ---
 
@@ -62,8 +84,11 @@ Eta 插件在 QuickJS 沙箱中以**全同步阻塞模型**运行在后台线程
 核心全局对象 `Eta`：
 - `Eta.storage.get(key, fallback)` / `Eta.storage.set(key, value)` / `Eta.storage.remove(key)`
 - `Eta.fs.read(path)` / `write(path, text)` / `exists(path)` / `list(path)` / `remove(path)` / `mkdir(path)` / `readJson(path, fb)` / `writeJson(path, obj)`
-- `Eta.http.request({ method, url, headers, body, timeoutMs })` → 同步返回 `{ ok, status, headers, body }`
+- `Eta.http.request({ method, url, headers, body, timeoutMs, useAuth })` → 同步返回 `{ ok, status, headers, body }`
   - 简写：`Eta.http.get(url, headers)`、`Eta.http.post(url, body, headers)`
+  - 传入 `useAuth: true`（需声明 `"auth"` 权限）时，宿主会自动向白名单域名请求注入用户登录态 Cookie。
+  - 二进制下载：`Eta.http.download({ url, path, headers, useAuth })`（需声明 `"fs"` 与网络权限）→ 同步流式保存到插件私有 `downloads/` 目录（硬限 15 MiB），返回 `{ ok, status, path, absolutePath, bytes, contentType }`。
+- `Eta.auth.isConnected()` / `Eta.auth.getField(key)`（需声明 `"auth"` 权限；`getField` 仅适用于 `token` 模式，不暴露 `web_login` Cookie 原文）
 - `Eta.tools.register({ name, description, parameters }, function(args) { return { ... }; })`
   - 注意：`name` 必须为 `^[a-z][a-z0-9_]{1,47}$`。插件不常驻后台，模型调用时宿主重新执行 `main.js` 并触发对应 handler。
 - `Eta.ui.render(viewJson)`：输出原生面板 JSON 树。

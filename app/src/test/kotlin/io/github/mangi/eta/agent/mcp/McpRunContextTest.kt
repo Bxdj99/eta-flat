@@ -114,6 +114,57 @@ class McpRunContextTest {
         }
     }
 
+    @Test
+    fun discoverEnablesAllDiscoveredToolsWhenRequestedOnAdd() {
+        val server = localServer { exchange ->
+            exchange.respond(
+                """{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","ttlMs":0,"tools":[{"name":"echo","description":"Echo","inputSchema":{"type":"object"}},{"name":"ping","description":"Ping","inputSchema":{"type":"object"}}]}}""",
+            )
+        }
+        try {
+            val draft = McpServerSetting(
+                id = "",
+                name = "LanServer",
+                url = server.url(),
+                protocolMode = McpProtocolMode.LATEST,
+            )
+            val discovered = McpServerManager.discover(
+                server = draft,
+                bearerToken = null,
+                enableAllDiscovered = true,
+            )
+            assertEquals(setOf("echo", "ping"), discovered.enabledToolNames)
+            assertEquals(2, discovered.activeTools.size)
+            assertTrue((discovered.toolsExpireAt ?: 0L) - (discovered.lastRefreshedAt ?: 0L) >= 60_000L)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun snapshotResolvesUniqueLegacyUuidToolNameAfterReAddingSameServer() {
+        val def = McpToolDefinition("search_notes", inputSchemaJson = """{"type":"object"}""")
+        val setting = McpServerSetting(
+            id = "newserver123",
+            name = "LanServer",
+            url = "http://127.0.0.1:8080/mcp",
+            tools = listOf(def),
+            enabledToolNames = setOf("search_notes"),
+        )
+        val snapshot = McpRunSnapshot(
+            listOf(
+                McpRunTool(
+                    modelName = "mcp_newserve_search_notes_a1b2c3d4",
+                    server = setting,
+                    definition = def,
+                    bearerToken = null,
+                ),
+            ),
+        )
+        val resolved = snapshot.resolve("mcp_old12345_search_notes_deadbeef")
+        assertEquals("search_notes", resolved?.definition?.name)
+    }
+
     private fun localServer(handler: (HttpExchange) -> Unit): HttpServer =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/mcp", handler)

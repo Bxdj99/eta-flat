@@ -85,4 +85,37 @@ class PluginValidatorTest {
         val res = PluginValidator(fakeEngine).validateDirectory(dir)
         assertTrue("Expected ok=true but got errors: ${res.errors}", res.ok)
     }
+
+    @Test
+    fun rejectsAuthAndDownloadWithoutRequiredPermissions() {
+        val dir = tempFolder.newFolder("missing_auth_fs")
+        File(dir, "manifest.json").writeText(
+            """
+            {
+              "schema_version": 1,
+              "id": "com.eta.test.auth_missing",
+              "name": "MissingAuthAndFs",
+              "entry": "main.js",
+              "permissions": ["network"],
+              "auth": {
+                "type": "web_login",
+                "login_url": "https://example.com/login",
+                "cookie_domains": ["example.com"]
+              }
+            }
+            """.trimIndent(),
+        )
+        File(dir, "main.js").writeText(
+            """
+            if (Eta.auth.isConnected()) {
+              Eta.http.download({ url: "https://example.com/a.png", useAuth: true });
+            }
+            """.trimIndent(),
+        )
+
+        val res = PluginValidator(fakeEngine).validateDirectory(dir)
+        assertFalse(res.ok)
+        assertTrue(res.errors.any { it.contains("auth") })
+        assertTrue(res.errors.any { it.contains("fs") })
+    }
 }
