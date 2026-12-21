@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rich_mermaid_preview_title">Mermaid 图表</string>
+    <string name="rich_mermaid_close">关闭预览</string>
+    <string name="rich_mermaid_view_diagram">查看图表</string>
+    <string name="rich_mermaid_view_source">查看源码</string>
+    <string name="rich_mermaid_open_fullscreen">全屏预览</string>
+    <string name="rich_mermaid_render_button">渲染图表</string>
+    <string name="rich_mermaid_streaming">正在生成图表...</string>
+    <string name="rich_mermaid_summary">%1$s · %2$d 行</string>
+    <string name="rich_mermaid_kind_flowchart">流程图</string>
+    <string name="rich_mermaid_kind_sequence">时序图</string>
+    <string name="rich_mermaid_kind_class">类图</string>
+    <string name="rich_mermaid_kind_state">状态图</string>
+    <string name="rich_mermaid_kind_er">实体关系图</string>
+    <string name="rich_mermaid_kind_gantt">甘特图</string>
+    <string name="rich_mermaid_kind_pie">饼图</string>
+    <string name="rich_mermaid_kind_mindmap">思维导图</string>
+    <string name="rich_mermaid_kind_generic">结构图</string>
+    <string name="rich_image_loading">正在加载图片...</string>
+    <string name="rich_image_load_failed">图片加载失败</string>
+    <string name="rich_task_status_pending">等待中</string>
+    <string name="rich_task_status_running">进行中</string>
+    <string name="rich_task_status_completed">已完成</string>
+    <string name="rich_task_status_failed">已失败</string>
+    <string name="rich_placeholder_generating">正在生成 %1$s...</string>
+
+    <!-- 二期：声明式交互表单（eta-ui） -->
+    <string name="rich_ui_submit_send">提交并发送</string>
+    <string name="rich_ui_fill_input">填入输入框</string>
+    <string name="rich_ui_reset">重置</string>
+    <string name="rich_ui_submitted_badge">已提交</string>
+    <string name="rich_ui_reedit">重新修改</string>
+    <string name="rich_ui_required_hint">请先完成必填项</string>
+    <string name="rich_ui_input_placeholder">请输入内容...</string>
+    <string name="rich_ui_selected_count">已选 %1$d 项</string>
+
+    <!-- 二期：写作文档卡片与全屏编辑器（eta-doc） -->
+    <string name="rich_doc_close">关闭编辑</string>
+    <string name="rich_doc_undo">撤销</string>
+    <string name="rich_doc_redo">重做</string>
+    <string name="rich_doc_mode_read">阅读模式</string>
+    <string name="rich_doc_mode_edit">编辑模式</string>
+    <string name="rich_doc_char_count">%1$d 字</string>
+    <string name="rich_doc_edited_badge">已修改</string>
+    <string name="rich_doc_restore_original">恢复原文</string>
+    <string name="rich_doc_send_to_ai">发给 AI 润色</string>
+    <string name="rich_doc_open_edit">打开编辑</string>
+    <string name="rich_doc_open_read">查看全文</string>
+    <string name="rich_doc_kind_article">文章</string>
+    <string name="rich_doc_kind_email">邮件</string>
+    <string name="rich_doc_kind_outline">大纲</string>
+    <string name="rich_doc_kind_notes">笔记</string>
+    <string name="rich_doc_kind_codedoc">技术文档</string>
+    <string name="rich_doc_kind_generic">文档</string>
+    <string name="rich_image_tap_retry">点击重试</string>
+    <string name="rich_doc_copy">复制正文</string>
+
+    <!-- 三期 3A：聊天自定义背景与消息材质 -->
+    <string name="appearance_group_chat_background">聊天背景与消息材质</string>
+    <string name="chat_bg_preset_mist_blue">晨雾蓝</string>
+    <string name="chat_bg_preset_twilight_violet">暮光紫</string>
+    <string name="chat_bg_preset_warm_sand">柔砂暖</string>
+    <string name="chat_bg_preset_celadon_fog">青瓷雾</string>
+    <string name="chat_bg_preset_deep_nebula">深空夜</string>
+    <string name="chat_bg_none">默认纯色</string>
+    <string name="chat_bg_pick_album">从相册选择壁纸</string>
+    <string name="chat_bg_reset_default">恢复默认纯色</string>
+    <string name="chat_bg_blur_label">背景模糊度</string>
+    <string name="chat_bg_dim_label">背景压暗程度</string>
+    <string name="chat_bg_card_alpha_label">消息底板不透明度</string>
+    <string name="chat_bg_surface_style_label">消息材质</string>
+    <string name="chat_bg_surface_solid">纯色卡片</string>
+    <string name="chat_bg_surface_translucent">轻透明底板</string>
+    <string name="chat_bg_preview_user">帮我整理今天的进展</string>
+    <string name="chat_bg_preview_ai">已整理完毕，搭配壁纸时文字、公式和代码块依然清晰可读。</string>
+
+    <!-- 三期 3B：实时底部任务清单与工作过程归档 -->
+    <string name="tool_update_task_list">更新任务清单</string>
+    <string name="task_list_progress_running">%1$d/%2$d · 正在：%3$s</string>
+    <string name="task_list_progress_completed">%1$d/%2$d · 全部完成</string>
+    <string name="task_list_progress_paused">%1$d/%2$d · %3$s</string>
+    <string name="task_list_archived_summary">任务清单 · %1$d/%2$d</string>
+    <string name="task_list_expand">展开任务清单</string>
+    <string name="task_list_collapse">收起任务清单</string>
+
+    <!-- 三期 3C：外层全局界面 ChatGPT 极简化 -->
+    <string name="flat_pane_brand_title">Eta</string>
+    <string name="flat_pane_new_chat">新建对话</string>
+    <string name="flat_pane_search_hint">搜索对话</string>
+    <string name="flat_pane_search_open">搜索历史对话</string>
+    <string name="flat_settings_search_hint">搜索设置</string>
+    <string name="flat_settings_search_empty">未找到匹配的设置项</string>
+    <string name="flat_settings_about_menu">关于与帮助</string>
+    <string name="chat_bg_surface_transparent">无底板</string>
+    <string name="flat_reasoning_depth_title">思考深度</string>
+    <string name="flat_reasoning_short_off">不思考</string>
+    <string name="flat_reasoning_short_default">思考</string>
+    <string name="flat_reasoning_short_minimal">极低</string>
+    <string name="flat_reasoning_short_low">低</string>
+    <string name="flat_reasoning_short_medium">中</string>
+    <string name="flat_reasoning_short_high">高</string>
+    <string name="flat_reasoning_short_xhigh">超高</string>
+    <string name="flat_reasoning_short_max">最高</string>
+</resources>

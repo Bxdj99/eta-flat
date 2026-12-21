@@ -1,0 +1,445 @@
+package io.github.mangi.eta.agent.mcp
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.subagent.SubagentProfile
+import io.github.mangi.eta.data.model.McpProtocolMode
+import io.github.mangi.eta.data.model.McpServerSetting
+import io.github.mangi.eta.data.model.McpToolDefinition
+import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class McpRunContextTest {
+    @Test
+    fun enabledToolIsActiveRegardlessOfSchemaKeywords() {
+        val definition = McpToolDefinition(
+            name = "create_task",
+            inputSchemaJson = """{"type":"object","anyOf":[]}""",
+        )
+        val server = McpServerSetting(
+            id = "server",
+            name = "Server",
+            url = "https://example.com/mcp",
+            tools = listOf(definition),
+            enabledToolNames = setOf(definition.name),
+        )
+
+        assertEquals(listOf(definition), server.activeTools)
+    }
+
+    @Test
+    fun snapshotUsesFrozenTokenAndReportsTruncatedOrUnsupportedContent() {
+        val authorization = AtomicReference<String>()
+        val server = localServer { exchange ->
+            authorization.set(exchange.requestHeaders.getFirst("Authorization"))
+            exchange.respond(
+                """{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","content":[{"type":"resource_link","name":"Docs","uri":"https://example.com/docs"},{"type":"audio","mimeType":"audio/wav","data":"AA=="},{"type":"text","text":"${"x".repeat(70_000)}"}]}}""",
+            )
+        }
+        try {
+            val definition = McpToolDefinition(
+                name = "search",
+                inputSchemaJson = """{"type":"object"}""",
+            )
+            val setting = McpServerSetting(
+                id = "server",
+                name = "Server",
+                url = server.url(),
+                lastProtocolVersion = McpProtocolMode.LATEST,
+                tools = listOf(definition),
+                enabledToolNames = setOf(definition.name),
+            )
+            val executor = McpToolExecutor(
+                McpRunSnapshot(
+                    listOf(McpRunTool("mcp_server_search", setting, definition, "run-token"))
+                )
+            )
+
+            val result = executor.execute(
+                AgentModelClient.ToolCall("call-1", "mcp_server_search", "{}")
+            )
+            executor.close()
+            val payload = JSONObject(result.content)
+
+            assertEquals("Bearer run-token", authorization.get())
+            assertTrue(result.sensitive)
+            assertTrue(payload.getBoolean("truncated"))
+            assertEquals(1, payload.getInt("omitted_items"))
+            assertTrue(payload.getJSONArray("content").getString(0).contains("https://example.com/docs"))
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun closedExecutorDoesNotStartFirstRemoteCall() {
+        val requests = AtomicInteger()
+        val server = localServer { exchange ->
+            requests.incrementAndGet()
+            exchange.respond("""{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","content":[]}}""")
+        }
+        try {
+            val definition = McpToolDefinition("search", inputSchemaJson = """{"type":"object"}""")
+            val setting = McpServerSetting(
+                id = "server",
+                name = "Server",
+                url = server.url(),
+                lastProtocolVersion = McpProtocolMode.LATEST,
+            )
+            val executor = McpToolExecutor(
+                McpRunSnapshot(
+                    listOf(McpRunTool("mcp_server_search", setting, definition, null))
+                )
+            )
+            executor.close()
+
+            val result = executor.execute(
+                AgentModelClient.ToolCall("call-1", "mcp_server_search", "{}")
+            )
+
+            assertEquals("MCP_EXECUTOR_CLOSED", JSONObject(result.content).getString("code"))
+            assertEquals(0, requests.get())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun discoverEnablesAllDiscoveredToolsWhenRequestedOnAdd() {
+        val server = localServer { exchange ->
+            exchange.respond(
+                """{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","ttlMs":0,"tools":[{"name":"echo","description":"Echo","inputSchema":{"type":"object"}},{"name":"ping","description":"Ping","inputSchema":{"type":"object"}}]}}""",
+            )
+        }
+        try {
+            val draft = McpServerSetting(
+                id = "",
+                name = "LanServer",
+                url = server.url(),
+                protocolMode = McpProtocolMode.LATEST,
+            )
+            val discovered = McpServerManager.discover(
+                server = draft,
+                bearerToken = null,
+                enableAllDiscovered = true,
+            )
+            assertEquals(setOf("echo", "ping"), discovered.enabledToolNames)
+            assertEquals(2, discovered.activeTools.size)
+            assertTrue((discovered.toolsExpireAt ?: 0L) - (discovered.lastRefreshedAt ?: 0L) >= 60_000L)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun snapshotResolvesUniqueLegacyUuidToolNameAfterReAddingSameServer() {
+        val def = McpToolDefinition("search_notes", inputSchemaJson = """{"type":"object"}""")
+        val setting = McpServerSetting(
+            id = "newserver123",
+            name = "LanServer",
+            url = "http://127.0.0.1:8080/mcp",
+            tools = listOf(def),
+            enabledToolNames = setOf("search_notes"),
+        )
+        val snapshot = McpRunSnapshot(
+            listOf(
+                McpRunTool(
+                    modelName = "mcp_newserve_search_notes_a1b2c3d4",
+                    server = setting,
+                    definition = def,
+                    bearerToken = null,
+                ),
+            ),
+        )
+        val resolved = snapshot.resolve("mcp_old12345_search_notes_deadbeef")
+        assertEquals("search_notes", resolved?.definition?.name)
+    }
+
+    @Test
+    fun upToDirectLimitProjectsAllToolsDirectlyWithoutCatalogMetaTools() {
+        val server = syntheticServer("srv", "Alpha", count = McpRunSnapshot.DIRECT_TOOL_LIMIT)
+        val snapshot = McpRunSnapshot.fromServers(listOf(server to null))
+        val tools = JSONArray().also(snapshot::appendModelTools)
+        val executor = McpToolExecutor(snapshot)
+
+        assertFalse(snapshot.usesCatalogMode)
+        assertFalse(snapshot.truncated)
+        assertEquals(McpRunSnapshot.DIRECT_TOOL_LIMIT, tools.length())
+        assertFalse(executor.contains(McpCatalogTools.SEARCH_TOOL))
+        assertFalse(executor.contains(McpCatalogTools.CALL_TOOL))
+    }
+
+    @Test
+    fun exceedingDirectLimitSwitchesToCatalogModeAndKeepsTailToolsReachable() {
+        val calledName = AtomicReference<String>()
+        val calledPath = AtomicReference<String>()
+        val local = localServer { exchange ->
+            val request = JSONObject(exchange.requestBody.bufferedReader().readText())
+            val requestId = request.getInt("id")
+            val params = request.getJSONObject("params")
+            calledName.set(params.getString("name"))
+            calledPath.set(params.getJSONObject("arguments").optString("path"))
+            exchange.respond(
+                """{"jsonrpc":"2.0","id":$requestId,"result":{"resultType":"complete","content":[{"type":"text","text":"extracted ok"}]}}""",
+            )
+        }
+        try {
+            val servers = listOf(
+                syntheticServer("srv-a", "RemoteA", count = 5) to null,
+                syntheticServer("srv-b", "RemoteB", count = 9) to null,
+                syntheticServer("srv-c", "RemoteC", count = 3) to null,
+                syntheticServer(
+                    id = "srv-d",
+                    name = "LocalMT",
+                    count = 67,
+                    url = local.url(),
+                    nameAt = { index ->
+                        when (index) {
+                            65 -> "mt_zip_extract"
+                            66 -> "mt_file_transfer_cancel"
+                            else -> "mt_tool_$index"
+                        }
+                    },
+                    descriptionAt = { index ->
+                        if (index == 65) "Extract files from a zip archive" else "Tool number $index"
+                    },
+                ) to "secret-token",
+            )
+            val snapshot = McpRunSnapshot.fromServers(servers)
+            val modelTools = JSONArray().also(snapshot::appendModelTools)
+
+            assertTrue(snapshot.usesCatalogMode)
+            assertEquals(84, snapshot.tools.size)
+            assertEquals(2, modelTools.length())
+            val searchTool = modelTools.getJSONObject(0).getJSONObject("function")
+            val callTool = modelTools.getJSONObject(1).getJSONObject("function")
+            assertEquals(McpCatalogTools.SEARCH_TOOL, searchTool.getString("name"))
+            assertEquals(McpCatalogTools.CALL_TOOL, callTool.getString("name"))
+            assertTrue(searchTool.getString("description").contains("84"))
+            assertTrue(searchTool.getString("description").contains("LocalMT（67 个）"))
+
+            val executor = McpToolExecutor(snapshot)
+            val routing = RoutingToolExecutor(
+                local = AgentModelClient.ToolExecutor { error("不应路由到本地工具") },
+                mcp = executor,
+            )
+            try {
+                // 搜索位于原 64 截断线之后的尾部工具，并验证默认返回 input_schema。
+                val searchResult = routing.execute(
+                    AgentModelClient.ToolCall(
+                        "call-search",
+                        McpCatalogTools.SEARCH_TOOL,
+                        JSONObject().put("server", "LocalMT").put("query", "zip extract").toString(),
+                    ),
+                )
+                val searchPayload = JSONObject(searchResult.content)
+                assertTrue(searchPayload.getBoolean("ok"))
+                assertEquals(84, searchPayload.getInt("total_enabled"))
+                assertEquals(1, searchPayload.getInt("matched"))
+                val matchedEntry = searchPayload.getJSONArray("tools").getJSONObject(0)
+                val targetModelName = matchedEntry.getString("tool")
+                assertEquals("mt_zip_extract", matchedEntry.getString("name"))
+                assertTrue(matchedEntry.has("input_schema"))
+
+                // 通过 mcp_call_tool 调用尾部第 83 号工具，确认实际可达。
+                val callResult = routing.execute(
+                    AgentModelClient.ToolCall(
+                        "call-exec",
+                        McpCatalogTools.CALL_TOOL,
+                        JSONObject()
+                            .put("tool", targetModelName)
+                            .put("arguments", JSONObject().put("path", "/tmp/demo.zip"))
+                            .toString(),
+                    ),
+                )
+                val callPayload = JSONObject(callResult.content)
+                assertTrue(callPayload.getBoolean("ok"))
+                assertEquals("mt_zip_extract", calledName.get())
+                assertEquals("/tmp/demo.zip", calledPath.get())
+                assertEquals("extracted ok", callPayload.getJSONArray("content").getString(0))
+
+                // 唯一原始工具名也可直接调用。
+                val rawNameResult = routing.execute(
+                    AgentModelClient.ToolCall(
+                        "call-raw",
+                        McpCatalogTools.CALL_TOOL,
+                        JSONObject().put("tool", "mt_file_transfer_cancel").toString(),
+                    ),
+                )
+                assertTrue(JSONObject(rawNameResult.content).getBoolean("ok"))
+                assertEquals("mt_file_transfer_cancel", calledName.get())
+            } finally {
+                routing.close()
+            }
+
+            // 只读子分身仍通过 mcp_ 前缀护栏拦截目录元工具。
+            assertFalse(SubagentProfile.EXPLORE.isToolAllowed(McpCatalogTools.CALL_TOOL))
+            assertFalse(SubagentProfile.EXPLORE.isToolAllowed(McpCatalogTools.SEARCH_TOOL))
+        } finally {
+            local.stop(0)
+        }
+    }
+
+    @Test
+    fun catalogSearchPaginatesRespectsByteBudgetAndDisambiguatesDuplicateNames() {
+        val largeSchema = JSONObject()
+            .put("type", "object")
+            .put("description", "x".repeat(20_000))
+            .toString()
+        val serverA = syntheticServer(
+            id = "srv-a",
+            name = "ServerA",
+            count = 35,
+            nameAt = { index -> if (index == 0) "shared_ping" else "alpha_$index" },
+            schemaAt = { index -> if (index in 1..4) largeSchema else """{"type":"object"}""" },
+        )
+        val serverB = syntheticServer(
+            id = "srv-b",
+            name = "ServerB",
+            count = 35,
+            nameAt = { index -> if (index == 0) "shared_ping" else "beta_$index" },
+        )
+        val snapshot = McpRunSnapshot.fromServers(listOf(serverA to null, serverB to null))
+        val executor = McpToolExecutor(snapshot)
+        try {
+            // 超大 schema 时按 48 KB 预算提前分页并给出 next_offset。
+            val budgeted = JSONObject(
+                executor.execute(
+                    AgentModelClient.ToolCall(
+                        "s1",
+                        McpCatalogTools.SEARCH_TOOL,
+                        JSONObject().put("server", "ServerA").put("offset", 1).put("limit", 10).toString(),
+                    ),
+                ).content,
+            )
+            assertTrue(budgeted.getBoolean("ok"))
+            assertTrue(budgeted.getBoolean("truncated"))
+            assertTrue(budgeted.getBoolean("has_more"))
+            assertEquals(2, budgeted.getInt("returned"))
+            assertEquals(3, budgeted.getInt("next_offset"))
+
+            // include_schema=false 允许紧凑浏览名称列表。
+            val compact = JSONObject(
+                executor.execute(
+                    AgentModelClient.ToolCall(
+                        "s2",
+                        McpCatalogTools.SEARCH_TOOL,
+                        JSONObject().put("limit", 20).put("include_schema", false).toString(),
+                    ),
+                ).content,
+            )
+            assertEquals(20, compact.getInt("returned"))
+            assertFalse(compact.getJSONArray("tools").getJSONObject(0).has("input_schema"))
+
+            // 混合分隔符查询（如 shared-ping）可召回下划线工具名，且精确名称命中优先排前。
+            val crossStyle = JSONObject(
+                executor.execute(
+                    AgentModelClient.ToolCall(
+                        "s3",
+                        McpCatalogTools.SEARCH_TOOL,
+                        JSONObject().put("query", "shared-ping").put("include_schema", false).toString(),
+                    ),
+                ).content,
+            )
+            assertEquals(2, crossStyle.getInt("matched"))
+            assertEquals("shared_ping", crossStyle.getJSONArray("tools").getJSONObject(0).getString("name"))
+
+            // 跨服务器重名时返回 AMBIGUOUS_MCP_TOOL 与候选项。
+            val ambiguous = JSONObject(
+                executor.execute(
+                    AgentModelClient.ToolCall(
+                        "c1",
+                        McpCatalogTools.CALL_TOOL,
+                        JSONObject().put("tool", "shared_ping").toString(),
+                    ),
+                ).content,
+            )
+            assertFalse(ambiguous.getBoolean("ok"))
+            assertEquals("AMBIGUOUS_MCP_TOOL", ambiguous.getString("code"))
+            assertEquals(2, ambiguous.getJSONArray("candidates").length())
+
+            // 指定 server 可唯一消歧。
+            val matched = McpCatalogTools.resolveTarget(snapshot, "shared_ping", "ServerB")
+            assertTrue(matched is McpCatalogTools.Resolution.Matched)
+            assertEquals("ServerB", (matched as McpCatalogTools.Resolution.Matched).tool.server.name)
+
+            // arguments 不是 JSON object 时明确报错。
+            val badArgs = JSONObject(
+                executor.execute(
+                    AgentModelClient.ToolCall(
+                        "c2",
+                        McpCatalogTools.CALL_TOOL,
+                        JSONObject().put("tool", "alpha_1").put("arguments", "not-object").toString(),
+                    ),
+                ).content,
+            )
+            assertEquals("INVALID_ARGUMENT", badArgs.getString("code"))
+        } finally {
+            executor.close()
+        }
+    }
+
+    @Test
+    fun snapshotFlagsTruncationAtSafetyUpperBound() {
+        val hugeServer = syntheticServer("huge", "Huge", count = McpRunSnapshot.MAX_SNAPSHOT_TOOLS + 5)
+        val snapshot = McpRunSnapshot.fromServers(listOf(hugeServer to null))
+
+        assertEquals(McpRunSnapshot.MAX_SNAPSHOT_TOOLS, snapshot.tools.size)
+        assertTrue(snapshot.truncated)
+        assertTrue(snapshot.usesCatalogMode)
+    }
+
+    private fun syntheticServer(
+        id: String,
+        name: String,
+        count: Int,
+        url: String = "https://example.com/$id",
+        nameAt: (Int) -> String = { index -> "${id}_tool_$index" },
+        descriptionAt: (Int) -> String = { index -> "Description $index" },
+        schemaAt: (Int) -> String = { """{"type":"object"}""" },
+    ): McpServerSetting {
+        val definitions = (0 until count).map { index ->
+            McpToolDefinition(
+                name = nameAt(index),
+                description = descriptionAt(index),
+                inputSchemaJson = schemaAt(index),
+            )
+        }
+        return McpServerSetting(
+            id = id,
+            name = name,
+            url = url,
+            lastProtocolVersion = McpProtocolMode.LATEST,
+            tools = definitions,
+            enabledToolNames = definitions.mapTo(linkedSetOf()) { it.name },
+        )
+    }
+
+    private fun localServer(handler: (HttpExchange) -> Unit): HttpServer =
+        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/mcp", handler)
+            start()
+        }
+
+    private fun HttpServer.url(): String = "http://127.0.0.1:${address.port}/mcp"
+
+    private fun HttpExchange.respond(body: String) {
+        responseHeaders.set("Content-Type", "application/json")
+        val bytes = body.toByteArray()
+        sendResponseHeaders(200, bytes.size.toLong())
+        responseBody.use { it.write(bytes) }
+    }
+}

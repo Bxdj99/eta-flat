@@ -1,0 +1,44 @@
+{
+  "skills": [
+    {
+      "id": "skill-creator",
+      "name": "skill-creator",
+      "description": "创建与优化 Skills 的工作流指南；当用户需要新增技能或改进现有技能时使用。",
+      "assetPath": "builtin_skills/skill-creator",
+      "hasScripts": false,
+      "hasReferences": false,
+      "hasAssets": false,
+      "hasEvals": false
+    },
+    {
+      "id": "skill-installer",
+      "name": "skill-installer",
+      "description": "从 curated 目录或公共 GitHub 仓库发现并安装 Skills。仅在用户明确请求列出可安装项、安装、更新，或调用 $skill-installer 时使用。",
+      "assetPath": "builtin_skills/skill-installer",
+      "hasScripts": false,
+      "hasReferences": false,
+      "hasAssets": false,
+      "hasEvals": false
+    },
+    {
+      "id": "plugin-builder",
+      "name": "plugin-builder",
+      "description": "创建、修复 Eta Flat 原生插件，或将外部插件包（dsh-Go / Operit ToolPkg）移植适配为 .etaplugin 格式。在用户要求新建插件、修改插件、移植外部插件或修复报错插件时使用。",
+      "assetPath": "builtin_skills/plugin-builder",
+      "hasScripts": false,
+      "hasReferences": false,
+      "hasAssets": false,
+      "hasEvals": false
+    },
+    {
+      "id": "eta-flat-doctor",
+      "name": "eta-flat-doctor",
+      "description": "Eta Flat 与 Flat Purge 官方自助诊断与疑难杂症排障专家。当用户询问闪退、权限失效、无障碍被杀、悬浮窗遮挡、模型报错或传入 $eta-flat-doctor 诊断请求时使用。",
+      "assetPath": "builtin_skills/eta-flat-doctor",
+      "hasScripts": false,
+      "hasReferences": true,
+      "hasAssets": false,
+      "hasEvals": false
+    }
+  ]
+}

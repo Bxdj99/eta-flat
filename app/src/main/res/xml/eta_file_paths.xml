@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path
+        name="generated_images"
+        path="generated_images/" />
+    <cache-path
+        name="shared_images"
+        path="shared_images/" />
+    <files-path
+        name="crash_reports"
+        path="crash_reports/" />
+    <cache-path
+        name="diagnostics"
+        path="diagnostics/" />
+    <cache-path
+        name="shared_videos"
+        path="shared_videos/" />
+    <external-path
+        name="external_storage"
+        path="." />
+</paths>
