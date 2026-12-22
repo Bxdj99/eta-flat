@@ -95,12 +95,15 @@ internal object WebViewBridgeHooks {
             var c: Class<*>? = v.javaClass
             while (c != null) {
                 val m = c.declaredMethods.firstOrNull {
-                    it.name == "evaluateJavascript" && it.parameterTypes.size == 2 }
+                    (it.name == "evaluateJavascript" || it.name == "evaluateJavaScript") &&
+                    it.parameterTypes.size == 2 }
                 if (m != null) {
                     m.isAccessible = true
+                    val cbType = m.parameterTypes[1]
                     val proxy = java.lang.reflect.Proxy.newProxyInstance(
-                        v.javaClass.classLoader, arrayOf(android.webkit.ValueCallback::class.java)
+                        v.javaClass.classLoader, arrayOf(cbType)
                     ) { _, _, args -> cb(args?.getOrNull(0)?.toString()); null }
+                    Log.i("EtaBridge", "reflective eval ${v.javaClass.name}.${m.name} cb=${cbType.name}")
                     m.invoke(v, js, proxy); return
                 }
                 c = c.superclass
@@ -114,7 +117,7 @@ internal object WebViewBridgeHooks {
                 }
             }
             cb(null)
-        }.onFailure { cb(null) }
+        }.onFailure { Log.e("EtaBridge", "evaluate failed", it); cb(null) }
     }
 
     private fun snapshot() {
