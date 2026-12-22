@@ -18,6 +18,7 @@ import io.github.mangi.eta.hook.hyperos.HyperOsLauncherHooks
 import io.github.mangi.eta.hook.hyperos.HyperOsScreenSearchHooks
 import io.github.mangi.eta.hook.system.SystemServerHooks
 import io.github.mangi.eta.hook.system.SystemUiHooks
+import io.github.mangi.eta.hook.bridge.WebViewBridgeHooks
 
 class ModuleMain : XposedModule() {
 
@@ -100,6 +101,16 @@ class ModuleMain : XposedModule() {
                     recordInstallation(HyperOsScreenSearchHooks.install(this, logger, param.classLoader))
                 }
             }
+
+            else -> {
+                // 用户在 LSPosed 管理器勾选作用域的普通应用：装 WebView 内桥真 DOM。
+                // 未勾选的应用进程根本不会加载本模块，不存在自动启用作用域。
+                if (param.isFirstPackage && isCurrentPackageProcess(param.packageName) &&
+                    !param.packageName.startsWith("com.android.") &&
+                    !param.packageName.startsWith("android")) {
+                    recordInstallation(WebViewBridgeHooks.install(this, logger, param.packageName))
+                }
+            }
         }
     }
 
@@ -116,6 +127,9 @@ class ModuleMain : XposedModule() {
     private fun shouldKeepLifecycleCallbacks(param: ModuleLoadedParam): Boolean {
         if (param.isSystemServer) return true
         val processName = param.processName
+        // 普通应用进程（用户勾选作用域后才加载）保留回调装内桥
+        if (!processName.startsWith("com.android.") && processName != "android" &&
+            !param.isSystemServer) return true
         return processName in ModuleConfig.XIAOMI_LAUNCHER_PACKAGES ||
             processName == ModuleConfig.SYSTEM_UI_PACKAGE ||
             isPackageProcess(processName, ModuleConfig.GOOGLE_PACKAGE) ||

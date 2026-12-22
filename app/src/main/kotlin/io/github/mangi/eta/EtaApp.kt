@@ -37,6 +37,7 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
             return
         }
         CrashReportStore.checkSystemExitCrash(this)
+        runCatching { io.github.mangi.eta.agent.inspect.MuseInspectProbe.ensure(this) }
         container = AppContainer(this).also(AppContainer::initialize)
         XposedServiceHelper.registerListener(this)
     }
