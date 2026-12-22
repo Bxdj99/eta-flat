@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object AppInspectPolicy {
-    val STANDARD_ACTIONS: Set<String> = setOf("view_tree", "extract_list")
+    val STANDARD_ACTIONS: Set<String> = setOf("view_tree", "extract_list", "content_snapshot", "content_find", "page_state")
     val ADVANCED_ACTIONS: Set<String> = setOf("inspect_object", "find_instances")
     val ALL_ACTIONS: Set<String> = STANDARD_ACTIONS + ADVANCED_ACTIONS
 

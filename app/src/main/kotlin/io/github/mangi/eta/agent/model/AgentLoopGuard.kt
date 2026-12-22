@@ -20,7 +20,7 @@ internal class AgentLoopGuard(
 ) {
     data class Config(
         val softReminderRound: Int = 8,
-        val hardStopRound: Int = 18,
+        val hardStopRound: Int = 999,
         val softConsecutiveFailures: Int = 2,
         val hardConsecutiveFailures: Int = 3,
         val hardConsecutiveTimeouts: Int = 2,

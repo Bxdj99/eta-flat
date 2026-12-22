@@ -8,7 +8,7 @@ import org.json.JSONObject
  * 软提醒轮次按硬上限约 65% 自动推导；连续失败/连续超时/重复失败签名等真死循环熔断始终锁定保留。
  */
 internal data class AgentRoundBudget(
-    val preset: Preset = Preset.STANDARD,
+    val preset: Preset = Preset.UNLIMITED,
     val customNormalHardStop: Int = Preset.STANDARD.normalHardStop,
     val customExecutorHardStop: Int = Preset.STANDARD.executorHardStop,
     val customOrchestratorMaxCycles: Int = Preset.STANDARD.orchestratorMaxCycles,
@@ -36,6 +36,12 @@ internal data class AgentRoundBudget(
             normalHardStop = 35,
             executorHardStop = 50,
             orchestratorMaxCycles = 10,
+        ),
+        UNLIMITED(
+            wireValue = "unlimited",
+            normalHardStop = 999,
+            executorHardStop = 999,
+            orchestratorMaxCycles = 99,
         ),
         CUSTOM(
             wireValue = "custom",
@@ -112,11 +118,11 @@ internal data class AgentRoundBudget(
 
     companion object {
         const val MIN_NORMAL_ROUNDS = 6
-        const val MAX_NORMAL_ROUNDS = 120
+        const val MAX_NORMAL_ROUNDS = 999
         const val MIN_EXECUTOR_ROUNDS = 8
-        const val MAX_EXECUTOR_ROUNDS = 150
+        const val MAX_EXECUTOR_ROUNDS = 999
         const val MIN_ORCHESTRATOR_CYCLES = 1
-        const val MAX_ORCHESTRATOR_CYCLES = 20
+        const val MAX_ORCHESTRATOR_CYCLES = 99
 
         val DEFAULT = AgentRoundBudget()
 

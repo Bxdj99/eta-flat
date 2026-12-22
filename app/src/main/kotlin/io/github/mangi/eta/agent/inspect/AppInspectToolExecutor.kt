@@ -7,6 +7,7 @@ import io.github.mangi.eta.agent.device.RootAccess
 import io.github.mangi.eta.config.Prefs
 import java.io.File
 import java.nio.charset.StandardCharsets
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal class AppInspectToolExecutor(
@@ -26,6 +27,56 @@ internal class AppInspectToolExecutor(
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
 ) {
     fun execute(args: JSONObject): String {
+        val fusionAction = args.optString("action").trim()
+        if (fusionAction in FUSION_ACTIONS) return executeFusion(fusionAction, args)
+        return executeNative(args)
+    }
+
+    // Content Graph fusion (ported concept from Muse Agent): view_tree + extract_list
+    // merged into unified text nodes with page-state classification and text find.
+    private fun executeFusion(action: String, args: JSONObject): String {
+        val treeArgs = JSONObject(args.toString()).put("action", "view_tree")
+        val tree = runCatching { JSONObject(executeNative(treeArgs)) }.getOrNull()
+            ?: return errorJson("INSPECT_PARSE_ERROR", "content fusion: view_tree parse failed")
+        if (!tree.optBoolean("ok", false)) return tree.toString()
+        val listArgs = JSONObject(args.toString()).put("action", "extract_list")
+        val list = runCatching { JSONObject(executeNative(listArgs)) }.getOrNull()
+        val texts = LinkedHashSet<String>()
+        collectTexts(tree, texts); if (list != null) collectTexts(list, texts)
+        val nodes = JSONArray(); texts.take(300).forEach { nodes.put(JSONObject().put("text", it)) }
+        val joined = texts.joinToString(" ")
+        val pageState = when {
+            listOf("登录", "验证码", "密码").any { joined.contains(it) } -> "login"
+            listOf("加载中", "请稍候").any { joined.contains(it) } -> "loading"
+            listOf("网络错误", "加载失败", "重试").any { joined.contains(it) } -> "error"
+            texts.isEmpty() -> "empty"
+            else -> "content"
+        }
+        val out = JSONObject().put("ok", true).put("action", action)
+            .put("package_name", tree.optString("package_name"))
+            .put("page_state", pageState).put("node_count", texts.size).put("nodes", nodes)
+            .put("coverage", JSONObject().put("view_tree", "ok")
+                .put("extract_list", if (list?.optBoolean("ok", false) == true) "ok" else "unavailable"))
+        if (action == "content_find") {
+            val q = args.optString("query").trim()
+            val hits = JSONArray(); texts.filter { q.isEmpty() || it.contains(q) }.take(50).forEach { hits.put(it) }
+            out.put("query", q).put("hits", hits).put("hit_count", hits.length())
+        }
+        return out.toString()
+    }
+
+    private fun collectTexts(value: Any?, out: MutableSet<String>) {
+        when (value) {
+            is JSONObject -> value.keys().forEach { k ->
+                val v = value.opt(k)
+                if (k in TEXT_KEYS && v is String && v.isNotBlank()) out.add(v.trim())
+                collectTexts(v, out)
+            }
+            is JSONArray -> for (i in 0 until value.length()) collectTexts(value.opt(i), out)
+        }
+    }
+
+    private fun executeNative(args: JSONObject): String {
         val action = args.optString("action").trim()
         if (action !in AppInspectPolicy.ALL_ACTIONS) {
             return errorJson("INVALID_ARGUMENT", "不支持的透视动作：${action.ifEmpty { "<empty>" }}")
@@ -228,6 +279,8 @@ internal class AppInspectToolExecutor(
 
     companion object {
         const val BINARY_NAME = "libeta_inspect.so"
+        private val FUSION_ACTIONS = setOf("content_snapshot", "content_find", "page_state")
+        private val TEXT_KEYS = setOf("text", "label", "desc", "contentDescription", "title", "name")
         private const val NATIVE_TIMEOUT_MS = 6_500L
         private const val MAX_OUTPUT_BYTES = 256 * 1024
         private val FALLBACK_ERROR_CODES = setOf("UNSUPPORTED_ARCH", "PROFILE_REQUIRED", "CALIBRATION_FAILED")
