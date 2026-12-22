@@ -8,6 +8,11 @@ jobs:
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: '25'}
       - run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37" "build-tools;37.0.0" || yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;27.2.12479018" >/dev/null
+          NDK=$ANDROID_HOME/ndk/27.2.12479018
+          $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -O2 -fPIE -pie -o app/src/main/jniLibs/arm64-v8a/libeta_inspect.so scripts/native/inspect/muse_inspect.c -lm
+          ls -lh app/src/main/jniLibs/arm64-v8a/libeta_inspect.so
       - run: ./gradlew :app:assembleCoexist --stacktrace
       - uses: actions/upload-artifact@v4
         with: {name: eta-apk, path: app/build/outputs/apk/**/*.apk, if-no-files-found: warn}

@@ -50,7 +50,7 @@ internal class AppInspectCalibrationProbe(context: Context) {
         val STATIC_MAGIC: Long = 0x5354415449433031L
 
         private const val PROFILE_FILE_NAME = "app_inspect_profile.json"
-        private const val PROFILE_VERSION = 2
+        private const val PROFILE_VERSION = 3
         private const val BOOT_ID_PATH = "/proc/sys/kernel/random/boot_id"
 
         data class CalibrationOutcome(
@@ -115,6 +115,7 @@ internal class AppInspectCalibrationProbe(context: Context) {
                 )
             }
             val probe = AppInspectCalibrationProbe(context.applicationContext)
+            MuseInspectProbe.ensure(context.applicationContext)
             return try {
                 val request = JSONObject()
                     .put("mode", "calibrate")

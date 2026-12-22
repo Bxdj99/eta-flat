@@ -9,7 +9,7 @@ internal object AppInspectToolCatalog {
 
     fun appendTo(tools: JSONArray, advanced: Boolean) {
         val actions = if (advanced) {
-            listOf("view_tree", "extract_list", "content_snapshot", "content_find", "page_state", "inspect_object", "find_instances")
+            listOf("view_tree", "extract_list", "content_snapshot", "content_find", "page_state", "inspect_object", "find_instances", "roots", "compose_walk", "strsearch", "whorefs")
         } else {
             listOf("view_tree", "extract_list", "content_snapshot", "content_find", "page_state")
         }
