@@ -72,6 +72,17 @@ internal object WebViewBridgeHooks {
                     logger.info("ctor hook $cn")
                 }
             }
+            runCatching {
+                val m = View::class.java.getDeclaredMethod("onAttachedToWindow")
+                intercept("bridge.view.attach", m, "View attach 捕获 WebViewLike") { chain ->
+                    val r = chain.proceed()
+                    runCatching {
+                        val v = chain.thisObject as View
+                        if (isWebViewLike(v)) capture(v)
+                    }
+                    r
+                }
+            }
             logger.info("内桥已安装 pkg=$packageName")
         }
     }
