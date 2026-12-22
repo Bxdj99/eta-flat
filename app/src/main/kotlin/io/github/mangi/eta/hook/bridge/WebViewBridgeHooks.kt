@@ -26,12 +26,13 @@ import java.util.Collections
 internal object WebViewBridgeHooks {
     private val captured = Collections.synchronizedList(mutableListOf<WeakReference<View>>())
     @Volatile private var pkg: String = ""
+    @Volatile private var mlog: ModuleLogger? = null
     @Volatile private var appCtx: android.content.Context? = null
     private val main = Handler(Looper.getMainLooper())
 
     fun install(module: XposedModule, rootLogger: ModuleLogger, packageName: String): HookInstallation {
         val hooks = HookRegistrar(module, rootLogger, "WebViewBridge")
-        val logger = hooks.logger
+        val logger = hooks.logger; mlog = logger
         if (AppInspectPolicy.DEFAULT_SENSITIVE_PACKAGES.contains(packageName)) {
             return hooks.install { skipped("bridge.sensitive", "敏感应用拒绝内桥", packageName) }
         }
@@ -61,6 +62,7 @@ internal object WebViewBridgeHooks {
     }
 
     private fun scan(root: View?) {
+        mlog?.info("scan root=${root?.javaClass?.name}")
         if (root == null) return
         val stack = ArrayDeque<View>(); stack.add(root); var n = 0
         while (stack.isNotEmpty() && n++ < 2000) {
@@ -77,6 +79,7 @@ internal object WebViewBridgeHooks {
     }
 
     private fun capture(v: View) {
+        mlog?.info("capture ${v.javaClass.name}")
         synchronized(captured) {
             if (captured.none { it.get() === v }) captured.add(WeakReference(v))
         }
@@ -103,7 +106,7 @@ internal object WebViewBridgeHooks {
                     val proxy = java.lang.reflect.Proxy.newProxyInstance(
                         v.javaClass.classLoader, arrayOf(cbType)
                     ) { _, _, args -> cb(args?.getOrNull(0)?.toString()); null }
-                    Log.i("EtaBridge", "reflective eval ${v.javaClass.name}.${m.name} cb=${cbType.name}")
+                    mlog?.info("reflective eval ${v.javaClass.name}.${m.name} cb=${cbType.name}")
                     m.invoke(v, js, proxy); return
                 }
                 c = c.superclass
@@ -117,16 +120,16 @@ internal object WebViewBridgeHooks {
                 }
             }
             cb(null)
-        }.onFailure { Log.e("EtaBridge", "evaluate failed", it); cb(null) }
+        }.onFailure { mlog?.warn("evaluate failed: $it"); cb(null) }
     }
 
     private fun snapshot() {
         val views = synchronized(captured) { captured.mapNotNull { it.get() } }
         val v = views.lastOrNull() ?: return
         val js = """(function(){var els=[];var all=document.querySelectorAll('a,button,input,textarea,select,h1,h2,h3,p,span,div,li,img');for(var i=0;i<all.length&&els.length<200;i++){var e=all[i];var t=(e.innerText||e.value||e.alt||'').trim().slice(0,120);if(!t&&e.tagName!=='INPUT')continue;var r=e.getBoundingClientRect();els.push({tag:e.tagName.toLowerCase(),text:e.type==='password'?'[REDACTED_PASSWORD]':t,href:e.href||'',bounds:[r.left,r.top,r.right,r.bottom]});}return JSON.stringify({url:location.href,title:document.title,elements:els});})()"""
-        Log.i("EtaBridge", "snapshot evaluate pkg=$pkg view=${v.javaClass.name}")
+        mlog?.info("snapshot evaluate pkg=$pkg view=${v.javaClass.name}")
         evaluate(v, js) { result ->
-            Log.i("EtaBridge", "evaluate cb pkg=$pkg len=${result?.length}")
+            mlog?.info("evaluate cb pkg=$pkg len=${result?.length}")
             if (result.isNullOrBlank() || result == "null") return@evaluate
             runCatching {
                 val inner = org.json.JSONTokener(result).nextValue()?.toString() ?: return@runCatching
@@ -146,7 +149,7 @@ internal object WebViewBridgeHooks {
         for (d in dirs) {
             val r = runCatching { d.mkdirs(); File(d, "eta_bridge.json").writeText(text);
                 File("/data/local/tmp/eta_bridge_$pkg.json").writeText(text) }
-            Log.i("EtaBridge", "write ${d.absolutePath} ok=${r.isSuccess} err=${r.exceptionOrNull()}")
+            mlog?.info("write ${d.absolutePath} ok=${r.isSuccess} err=${r.exceptionOrNull()}")
             if (r.isSuccess) return
         }
     }
