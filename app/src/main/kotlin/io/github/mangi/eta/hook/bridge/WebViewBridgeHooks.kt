@@ -30,7 +30,7 @@ internal object WebViewBridgeHooks {
     @Volatile private var appCtx: android.content.Context? = null
     private val main = Handler(Looper.getMainLooper())
 
-    fun install(module: XposedModule, rootLogger: ModuleLogger, packageName: String): HookInstallation {
+    fun install(module: XposedModule, rootLogger: ModuleLogger, packageName: String, classLoader: ClassLoader? = null): HookInstallation {
         val hooks = HookRegistrar(module, rootLogger, "WebViewBridge")
         val logger = hooks.logger; mlog = logger
         if (AppInspectPolicy.DEFAULT_SENSITIVE_PACKAGES.contains(packageName)) {
@@ -55,6 +55,21 @@ internal object WebViewBridgeHooks {
                     val r = chain.proceed()
                     runCatching { capture(chain.thisObject as View) }
                     r
+                }
+            }
+            for (cn in listOf("com.tenta.xwalk.refactor.XWalkView",
+                    "org.xwalk.core.XWalkView", "com.uc.webview.export.WebView",
+                    "com.uc.webview.export.extension.UCCore")) {
+                runCatching {
+                    val cls = Class.forName(cn, false, classLoader)
+                    for (ctor in cls.declaredConstructors) {
+                        intercept("bridge.ctor.$cn", ctor, "捕获 $cn") { chain ->
+                            val r = chain.proceed()
+                            runCatching { (chain.thisObject as? View)?.let { capture(it) } }
+                            r
+                        }
+                    }
+                    logger.info("ctor hook $cn")
                 }
             }
             logger.info("内桥已安装 pkg=$packageName")

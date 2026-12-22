@@ -108,7 +108,7 @@ class ModuleMain : XposedModule() {
                 if (param.isFirstPackage && isCurrentPackageProcess(param.packageName) &&
                     !param.packageName.startsWith("com.android.") &&
                     !param.packageName.startsWith("android")) {
-                    recordInstallation(WebViewBridgeHooks.install(this, logger, param.packageName))
+                    recordInstallation(WebViewBridgeHooks.install(this, logger, param.packageName, param.classLoader))
                 }
             }
         }
