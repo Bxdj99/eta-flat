@@ -48,6 +48,7 @@ internal fun roundBudgetPresetLabel(preset: AgentRoundBudget.Preset): String = w
     AgentRoundBudget.Preset.LIGHT -> stringResource(R.string.round_budget_preset_light)
     AgentRoundBudget.Preset.STANDARD -> stringResource(R.string.round_budget_preset_standard)
     AgentRoundBudget.Preset.HEAVY -> stringResource(R.string.round_budget_preset_heavy)
+    AgentRoundBudget.Preset.UNLIMITED -> "不限"
     AgentRoundBudget.Preset.CUSTOM -> stringResource(R.string.round_budget_preset_custom)
 }
 
