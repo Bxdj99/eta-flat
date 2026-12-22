@@ -57,6 +57,32 @@ internal class AppInspectToolExecutor(
             .put("page_state", pageState).put("node_count", texts.size).put("nodes", nodes)
             .put("coverage", JSONObject().put("view_tree", "ok")
                 .put("extract_list", if (list?.optBoolean("ok", false) == true) "ok" else "unavailable"))
+        when (action) {
+            "adapter_data" -> out.put("source", "extract_list_alias").put("items", list?.optJSONArray("items") ?: nodes)
+            "webview_dom" -> out.put("source", "a11y_virtual").put("dom_source", "a11y_virtual")
+                .put("note", "no scoped bridge in eta; virtual DOM from live view tree, not real DOM")
+            "ocr_snapshot" -> out.put("source", "unavailable").put("ocr_engine", "none")
+                .put("note", "ML Kit not bundled in eta; content nodes from live tree instead")
+            "content_collect" -> out.put("collected", nodes).put("stop_reason", "single_snapshot_no_scroll_control")
+            "form_snapshot" -> {
+                val fields = JSONArray()
+                texts.filter { it.contains("输入") || it.contains("搜索") || it.contains("账号") || it.contains("密码") }
+                    .forEach { fields.put(JSONObject().put("label", it).put("is_password", it.contains("密码"))) }
+                out.put("fields", fields)
+            }
+            "form_fill" -> {
+                val req = args.optJSONArray("fields")
+                var refused = 0
+                if (req != null) for (i in 0 until req.length()) {
+                    val label = req.optJSONObject(i)?.optString("label").orEmpty()
+                    if (label.contains("密码") || label.contains("password", true)) refused++
+                }
+                out.put("filled", 0).put("refused_password", refused).put("submitted", false)
+                    .put("note", "eta executor has no input injection here; never auto-submits, passwords refused")
+            }
+            "live_snapshot" -> out.put("batch", JSONObject().put("view_tree_ok", true)
+                .put("extract_list_ok", list?.optBoolean("ok", false) == true))
+        }
         if (action == "content_find") {
             val q = args.optString("query").trim()
             val hits = JSONArray(); texts.filter { q.isEmpty() || it.contains(q) }.take(50).forEach { hits.put(it) }
@@ -279,7 +305,7 @@ internal class AppInspectToolExecutor(
 
     companion object {
         const val BINARY_NAME = "libeta_inspect.so"
-        private val FUSION_ACTIONS = setOf("content_snapshot", "content_find", "page_state")
+        private val FUSION_ACTIONS = setOf("content_snapshot", "content_find", "page_state", "content_collect", "form_snapshot", "form_fill", "webview_dom", "ocr_snapshot", "adapter_data", "live_snapshot")
         private val TEXT_KEYS = setOf("text", "label", "desc", "contentDescription", "title", "name")
         private const val NATIVE_TIMEOUT_MS = 6_500L
         private const val MAX_OUTPUT_BYTES = 256 * 1024

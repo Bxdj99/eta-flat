@@ -86,3 +86,4 @@
 -keep class io.github.mangi.eta.agent.inspect.AppInspectCalibrationProbe {
     *;
 }
+-keep class io.github.mangi.eta.agent.inspect.MuseInspectProbe { *; }

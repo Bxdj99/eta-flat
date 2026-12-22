@@ -9,9 +9,9 @@ internal object AppInspectToolCatalog {
 
     fun appendTo(tools: JSONArray, advanced: Boolean) {
         val actions = if (advanced) {
-            listOf("view_tree", "extract_list", "content_snapshot", "content_find", "page_state", "inspect_object", "find_instances", "roots", "compose_walk", "strsearch", "whorefs")
+            listOf("view_tree", "extract_list", "content_snapshot", "content_find", "page_state", "content_collect", "form_snapshot", "form_fill", "webview_dom", "ocr_snapshot", "adapter_data", "live_snapshot", "inspect_object", "find_instances", "roots", "compose_walk", "strsearch", "whorefs")
         } else {
-            listOf("view_tree", "extract_list", "content_snapshot", "content_find", "page_state")
+            listOf("view_tree", "extract_list", "content_snapshot", "content_find", "page_state", "content_collect", "form_snapshot", "form_fill", "webview_dom", "ocr_snapshot", "adapter_data", "live_snapshot")
         }
         val actionDescription = if (advanced) {
             "透视动作：view_tree 读取目标应用原生 View 树与列表容器；" +
