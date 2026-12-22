@@ -28,12 +28,13 @@ internal object WebViewBridgeHooks {
     private val captured = Collections.synchronizedList(mutableListOf<WeakReference<View>>())
     @Volatile private var pkg: String = ""
     @Volatile private var mlog: ModuleLogger? = null
+    @Volatile private var registrar: HookRegistrar? = null
     @Volatile private var appCtx: android.content.Context? = null
     private val main = Handler(Looper.getMainLooper())
 
     fun install(module: XposedModule, rootLogger: ModuleLogger, packageName: String, classLoader: ClassLoader? = null): HookInstallation {
         val hooks = HookRegistrar(module, rootLogger, "WebViewBridge")
-        val logger = hooks.logger; mlog = logger
+        val logger = hooks.logger; mlog = logger; registrar = hooks
         if (AppInspectPolicy.DEFAULT_SENSITIVE_PACKAGES.contains(packageName)) {
             return hooks.install { skipped("bridge.sensitive", "敏感应用拒绝内桥", packageName) }
         }
@@ -45,6 +46,7 @@ internal object WebViewBridgeHooks {
                 runCatching {
                     val act = chain.thisObject as Activity
                     appCtx = act.applicationContext
+                    retryCandidates(act.classLoader)
                     for (d in longArrayOf(600,2000,4000,8000,15000)) main.postDelayed({ scan(act.window?.decorView) }, d)
                 }
                 r
@@ -64,7 +66,7 @@ internal object WebViewBridgeHooks {
                 runCatching {
                     val cls = Class.forName(cn, false, classLoader)
                     for (ctor in cls.declaredConstructors) {
-                        intercept("bridge.ctor.$cn", ctor, "捕获 $cn") { chain ->
+                        intercept("bridge.ctor." + cn.lowercase(), ctor, "捕获 $cn") { chain ->
                             val r = chain.proceed()
                             runCatching { (chain.thisObject as? View)?.let { capture(it) } }
                             r
@@ -94,7 +96,7 @@ internal object WebViewBridgeHooks {
                             val cls = r as? Class<*>
                             if (cls != null && hookedClasses.add(name)) {
                                 for (ctor in cls.declaredConstructors) {
-                                    intercept("bridge.ctor.$name", ctor, "捕获 $name") { c2 ->
+                                    intercept("bridge.ctor." + name.lowercase(), ctor, "捕获 $name") { c2 ->
                                         val r2 = c2.proceed()
                                         runCatching { (c2.thisObject as? View)?.let { capture(it) } }
                                         r2
@@ -108,6 +110,28 @@ internal object WebViewBridgeHooks {
                 }
             }
             logger.info("内桥已安装 pkg=$packageName")
+        }
+    }
+
+    private fun retryCandidates(loader: ClassLoader?) {
+        val reg = registrar ?: return
+        for (cn in listOf("com.tenta.xwalk.refactor.XWalkView", "org.xwalk.core.XWalkView",
+                "com.uc.webview.export.WebView",
+                "com.ucpro.feature.webwindow.webview.WebViewImpl",
+                "com.ucpro.feature.searchweb.webview.CompassContentWebView")) {
+            if (!hookedClasses.add(cn)) continue
+            val cls = runCatching { Class.forName(cn, false, loader) }.getOrNull()
+            if (cls == null) { hookedClasses.remove(cn); continue }
+            mlog?.info("retry ctor hook $cn")
+            for (ctor in cls.declaredConstructors) {
+                runCatching {
+                    reg.intercept("bridge.ctor." + cn.lowercase(), ctor, "捕获 $cn") { chain ->
+                        val r = chain.proceed()
+                        runCatching { (chain.thisObject as? View)?.let { capture(it) } }
+                        r
+                    }
+                }
+            }
         }
     }
 
