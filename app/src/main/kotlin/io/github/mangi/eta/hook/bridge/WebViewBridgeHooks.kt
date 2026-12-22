@@ -24,6 +24,7 @@ import java.util.Collections
  * 敏感包直接拒绝安装。
  */
 internal object WebViewBridgeHooks {
+    private val hookedClasses = Collections.synchronizedSet(mutableSetOf<String>())
     private val captured = Collections.synchronizedList(mutableListOf<WeakReference<View>>())
     @Volatile private var pkg: String = ""
     @Volatile private var mlog: ModuleLogger? = null
@@ -79,6 +80,29 @@ internal object WebViewBridgeHooks {
                     runCatching {
                         val v = chain.thisObject as View
                         if (isWebViewLike(v)) capture(v)
+                    }
+                    r
+                }
+            }
+            runCatching {
+                val m = ClassLoader::class.java.getDeclaredMethod("loadClass", String::class.java, Boolean::class.javaPrimitiveType)
+                intercept("bridge.loadclass", m, "loadClass 捕获 XWalk/UC") { chain ->
+                    val r = chain.proceed()
+                    runCatching {
+                        val name = chain.args[0] as? String ?: ""
+                        if (name.contains("XWalkView") || name.contains("uc.webview")) {
+                            val cls = r as? Class<*>
+                            if (cls != null && hookedClasses.add(name)) {
+                                for (ctor in cls.declaredConstructors) {
+                                    intercept("bridge.ctor.$name", ctor, "捕获 $name") { c2 ->
+                                        val r2 = c2.proceed()
+                                        runCatching { (c2.thisObject as? View)?.let { capture(it) } }
+                                        r2
+                                    }
+                                }
+                                logger.info("loadClass ctor hook $name")
+                            }
+                        }
                     }
                     r
                 }
