@@ -354,7 +354,7 @@ internal class AppInspectToolExecutor(
         if (args.has("offset")) req.put("offset", args.optInt("offset", 0))
         if (args.has("limit")) req.put("limit", args.optInt("limit", 20))
         if (args.has("max_depth")) req.put("max_depth", args.optInt("max_depth", 2))
-        if (args.has("max_nodes")) req.put("max_nodes", args.optInt("max_nodes", 120))
+        req.put("max_nodes", args.optInt("max_nodes", 300))
         return req
     }
 
@@ -412,7 +412,7 @@ internal class AppInspectToolExecutor(
         private val FUSION_ACTIONS = setOf("content_snapshot", "content_find", "page_state", "content_collect", "form_snapshot", "form_fill", "webview_dom", "ocr_snapshot", "adapter_data", "live_snapshot")
         private val TEXT_KEYS = setOf("text", "label", "desc", "contentDescription", "title", "name")
         private const val NATIVE_TIMEOUT_MS = 6_500L
-        private const val MAX_OUTPUT_BYTES = 256 * 1024
+        private const val MAX_OUTPUT_BYTES = 2 * 1024 * 1024
         private val FALLBACK_ERROR_CODES = setOf("UNSUPPORTED_ARCH", "PROFILE_REQUIRED", "CALIBRATION_FAILED")
     }
 }
