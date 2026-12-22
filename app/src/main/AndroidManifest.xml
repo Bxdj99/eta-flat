@@ -319,6 +319,14 @@
             android:permission="android.permission.MANAGE_ACCESSIBILITY" />
 
         <receiver
+            android:name=".agent.inspect.InspectTestReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.mangi.eta.INSPECT_TEST" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".agent.scheduler.ScheduledTaskAlarmReceiver"
             android:exported="false" />
 

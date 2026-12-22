@@ -135,7 +135,7 @@ internal class AppInspectToolExecutor(
 
     private fun readBridgeDom(pkg: String): JSONObject? {
         if (pkg.isBlank()) return null
-        val res = runRootCommand("cat /data/local/tmp/eta_bridge_$pkg.json", 3_000L, 512 * 1024, null)
+        val res = runRootCommand("cat /sdcard/Android/data/$pkg/files/eta_bridge.json 2>/dev/null || cat /data/local/tmp/eta_bridge_$pkg.json", 3_000L, 512 * 1024, null)
         if (!res.ok) return null
         val obj = runCatching { JSONObject(res.stdout.trim()) }.getOrNull() ?: return null
         val age = System.currentTimeMillis() - obj.optLong("captured_at_ms", 0)

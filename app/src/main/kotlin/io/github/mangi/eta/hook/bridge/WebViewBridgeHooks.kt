@@ -12,6 +12,7 @@ import io.github.mangi.eta.core.ModuleLogger
 import io.github.mangi.eta.hook.support.HookInstallation
 import io.github.mangi.eta.hook.support.HookRegistrar
 import java.io.File
+import android.util.Log
 import java.lang.ref.WeakReference
 import java.util.Collections
 
@@ -25,6 +26,7 @@ import java.util.Collections
 internal object WebViewBridgeHooks {
     private val captured = Collections.synchronizedList(mutableListOf<WeakReference<View>>())
     @Volatile private var pkg: String = ""
+    @Volatile private var appCtx: android.content.Context? = null
     private val main = Handler(Looper.getMainLooper())
 
     fun install(module: XposedModule, rootLogger: ModuleLogger, packageName: String): HookInstallation {
@@ -40,7 +42,8 @@ internal object WebViewBridgeHooks {
                 val r = chain.proceed()
                 runCatching {
                     val act = chain.thisObject as Activity
-                    main.postDelayed({ scan(act.window?.decorView) }, 600)
+                    appCtx = act.applicationContext
+                    for (d in longArrayOf(600,2000,4000,8000,15000)) main.postDelayed({ scan(act.window?.decorView) }, d)
                 }
                 r
             }
@@ -118,15 +121,30 @@ internal object WebViewBridgeHooks {
         val views = synchronized(captured) { captured.mapNotNull { it.get() } }
         val v = views.lastOrNull() ?: return
         val js = """(function(){var els=[];var all=document.querySelectorAll('a,button,input,textarea,select,h1,h2,h3,p,span,div,li,img');for(var i=0;i<all.length&&els.length<200;i++){var e=all[i];var t=(e.innerText||e.value||e.alt||'').trim().slice(0,120);if(!t&&e.tagName!=='INPUT')continue;var r=e.getBoundingClientRect();els.push({tag:e.tagName.toLowerCase(),text:e.type==='password'?'[REDACTED_PASSWORD]':t,href:e.href||'',bounds:[r.left,r.top,r.right,r.bottom]});}return JSON.stringify({url:location.href,title:document.title,elements:els});})()"""
+        Log.i("EtaBridge", "snapshot evaluate pkg=$pkg view=${v.javaClass.name}")
         evaluate(v, js) { result ->
+            Log.i("EtaBridge", "evaluate cb pkg=$pkg len=${result?.length}")
             if (result.isNullOrBlank() || result == "null") return@evaluate
             runCatching {
                 val inner = org.json.JSONTokener(result).nextValue()?.toString() ?: return@runCatching
                 val out = org.json.JSONObject(inner)
                     .put("source", "bridge_eval").put("package_name", pkg)
                     .put("captured_at_ms", System.currentTimeMillis())
-                File("/data/local/tmp/eta_bridge_$pkg.json").writeText(out.toString())
+                writeSnapshot(out.toString())
             }
+        }
+    }
+
+    private fun writeSnapshot(text: String) {
+        val dirs = listOfNotNull(
+            appCtx?.getExternalFilesDir(null),
+            File("/sdcard/Android/data/$pkg/files"),
+            File("/data/local/tmp"))
+        for (d in dirs) {
+            val r = runCatching { d.mkdirs(); File(d, "eta_bridge.json").writeText(text);
+                File("/data/local/tmp/eta_bridge_$pkg.json").writeText(text) }
+            Log.i("EtaBridge", "write ${d.absolutePath} ok=${r.isSuccess} err=${r.exceptionOrNull()}")
+            if (r.isSuccess) return
         }
     }
 }
