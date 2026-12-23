@@ -1649,12 +1649,6 @@
   <string name="about_community_open_link">点击跳转加群</string>
   <string name="about_community_copy_number">复制群号（1125041506）</string>
   <string name="about_community_copied">已复制群号 1125041506，请打开 QQ 搜索加入</string>
-  <string name="about_donate_title">赞赏支持</string>
-  <string name="about_donate_summary">开源免费、用爱发电 · 觉得顺手可以随缘支持</string>
-  <string name="about_donate_message">Eta Flat 完全免费开源，由个人利用业余时间持续维护与打磨。如果它帮你省了时间或用着顺手，欢迎随缘请我喝杯咖啡，感谢每一份认可与陪伴。</string>
-  <string name="about_donate_save_qr">保存赞赏码到相册</string>
-  <string name="about_donate_saved">已保存到相册 Pictures/EtaFlat，可在微信扫一扫选图识别</string>
-  <string name="about_donate_save_failed">保存赞赏码失败</string>
   <string name="about_feedback_dialog_summary">请选择反馈渠道。提交问题时可一键附上设备环境与诊断报告，排查更高效。</string>
   <string name="about_feedback_txc">兔小巢在线反馈（免 GitHub 账号，支持传图）</string>
   <string name="about_feedback_github">GitHub Issues（开发者反馈）</string>

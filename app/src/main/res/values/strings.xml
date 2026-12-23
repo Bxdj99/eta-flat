@@ -1668,12 +1668,6 @@
   <string name="about_community_open_link">Open join link</string>
   <string name="about_community_copy_number">Copy group number (1125041506)</string>
   <string name="about_community_copied">Group number 1125041506 copied</string>
-  <string name="about_donate_title">Support &amp; Donate</string>
-  <string name="about_donate_summary">Free and open-source · Support ongoing maintenance</string>
-  <string name="about_donate_message">Eta Flat is free and open-source, maintained in spare time. If it saves you time or feels smooth to use, feel free to buy me a coffee. Thank you for every bit of support.</string>
-  <string name="about_donate_save_qr">Save QR to Gallery</string>
-  <string name="about_donate_saved">Saved to Pictures/EtaFlat. Scan it in WeChat</string>
-  <string name="about_donate_save_failed">Failed to save QR image</string>
   <string name="about_feedback_dialog_summary">Choose a feedback channel. You can attach device diagnostics or crash logs with one tap.</string>
   <string name="about_feedback_txc">Tuxiaochao Online Form (No GitHub needed, supports images)</string>
   <string name="about_feedback_github">GitHub Issues</string>

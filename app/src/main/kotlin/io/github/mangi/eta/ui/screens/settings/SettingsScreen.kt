@@ -288,7 +288,7 @@ private fun SettingsPageContent(
     val accessibilityProtectionEnabled = systemStatus.accessibilityProtectionEnabled
     var accessibilityProtectionPending by remember { mutableStateOf(false) }
 
-    // 关于组：版本信息、双网盘更新检查、反馈通道、交流群与赞赏支持。
+    // 关于组：版本信息、双网盘更新检查、反馈通道。
     val appVersionName = BuildConfig.VERSION_NAME
     val appVersionSummary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
     val openUrl: (String) -> Unit = { url ->
@@ -315,7 +315,6 @@ private fun SettingsPageContent(
     if (availableUpdate != null) retainedUpdate = availableUpdate
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showCommunityDialog by remember { mutableStateOf(false) }
-    var showDonateDialog by remember { mutableStateOf(false) }
     val checkForUpdate: () -> Unit = {
         val cachedRelease = updateBadgeState.availableRelease
         if (cachedRelease != null && AppUpdateChecker.isNewer(
@@ -758,65 +757,6 @@ private fun SettingsPageContent(
             }
         }
 
-        GlassDialog(
-            show = showDonateDialog,
-            backdrop = overlayBackdrop,
-            title = stringResource(R.string.about_donate_title),
-            summary = stringResource(R.string.about_donate_message),
-            onDismissRequest = { showDonateDialog = false },
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(216.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White)
-                        .border(0.5.dp, Color(0xFFE5E7EB), RoundedCornerShape(18.dp))
-                        .padding(10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_donate_qr),
-                        contentDescription = stringResource(R.string.about_donate_title),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TextButton(
-                        text = stringResource(R.string.action_cancel),
-                        onClick = { showDonateDialog = false },
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        text = stringResource(R.string.about_donate_save_qr),
-                        onClick = {
-                            coroutineScope.launch {
-                                val saved = withContext(Dispatchers.IO) {
-                                    saveDonateQrToGallery(context.applicationContext)
-                                }
-                                Toast.makeText(
-                                    context.applicationContext,
-                                    context.getString(
-                                        if (saved) R.string.about_donate_saved else R.string.about_donate_save_failed,
-                                    ),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        },
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
     }
 
     val modelProviderTitle = stringResource(R.string.ui_model_provider_e8c7f5)
@@ -873,8 +813,6 @@ private fun SettingsPageContent(
     val aboutUpstreamSummary = stringResource(R.string.about_upstream_summary)
     val aboutCommunityTitle = stringResource(R.string.about_community_title)
     val aboutCommunitySummary = stringResource(R.string.about_community_summary)
-    val aboutDonateTitle = stringResource(R.string.about_donate_title)
-    val aboutDonateSummary = stringResource(R.string.about_donate_summary)
     val selfHelpDoctorTitle = stringResource(R.string.self_help_doctor_title)
     val selfHelpDoctorSummary = stringResource(R.string.self_help_doctor_summary)
 
@@ -1392,14 +1330,6 @@ private fun SettingsPageContent(
                             onClick = { openUrl(EtaFlatLinks.UPSTREAM_REPO_URL) },
                         )
                     },
-                    SettingsRowSpec(listOf(aboutDonateTitle, aboutDonateSummary, "赞赏", "苏傩")) {
-                        ArrowPreference(
-                            title = aboutDonateTitle,
-                            summary = aboutDonateSummary,
-                            startAction = { SettingsIcon(Icons.Rounded.Favorite) },
-                            onClick = { showDonateDialog = true },
-                        )
-                    },
                 ),
             ),
         )
@@ -1684,28 +1614,3 @@ private fun isAgentAccessibilityEnabled(context: Context): Boolean {
     return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
 }
 
-private fun saveDonateQrToGallery(context: Context): Boolean = runCatching {
-    val bitmap = BitmapFactory.decodeResource(context.resources, R.drawable.ic_donate_qr) ?: return false
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, "eta_flat_donate_qr.jpg")
-        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/EtaFlat")
-        put(MediaStore.Images.Media.IS_PENDING, 1)
-    }
-    val resolver = context.contentResolver
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
-    try {
-        resolver.openOutputStream(uri)?.use { out ->
-            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out))
-        } ?: return false
-        values.clear()
-        values.put(MediaStore.Images.Media.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-        true
-    } catch (t: Throwable) {
-        resolver.delete(uri, null, null)
-        throw t
-    } finally {
-        bitmap.recycle()
-    }
-}.getOrDefault(false)
