@@ -49,6 +49,7 @@ import io.github.mangi.eta.agent.inspect.AppInspectCalibrationProbe
 import io.github.mangi.eta.agent.inspect.AppInspectConfig
 import io.github.mangi.eta.agent.inspect.AppInspectTier
 import io.github.mangi.eta.agent.inspect.AppInspectToolExecutor
+import io.github.mangi.eta.agent.inspect.ScopeRecommend
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.ui.components.DialogActions
@@ -96,6 +97,10 @@ internal fun AppInspectSettingsScreen(onBack: () -> Unit) {
     var calibrating by remember { mutableStateOf(false) }
     var calibrationResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var cachedSummary by remember { mutableStateOf<String?>(null) }
+    var scopeEntries by remember { mutableStateOf<List<ScopeRecommend.Entry>>(emptyList()) }
+    var scopeSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var scopeStatus by remember { mutableStateOf<String?>(null) }
+    var showScopeConfirm by remember { mutableStateOf(false) }
 
     val binaryFile = remember(context.applicationContext) {
         File(context.applicationInfo.nativeLibraryDir, AppInspectToolExecutor.BINARY_NAME)
@@ -331,6 +336,69 @@ internal fun AppInspectSettingsScreen(onBack: () -> Unit) {
             }
         }
 
+
+        item(key = "scope_recommend") {
+            Column {
+                SmallTitle("作用域推荐")
+                Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("一键勾选必加+推荐，敏感/不建议永不勾选；写入需确认，自动备份可回滚，重启目标应用后验证。")
+                        Spacer(Modifier.height(8.dp))
+                        Text("已选 ${scopeSelected.size} · 已启用 ${scopeEntries.count { it.enabled }} · 必加 ${scopeEntries.count { it.tier == ScopeRecommend.Tier.MUST }} · 推荐 ${scopeEntries.count { it.tier == ScopeRecommend.Tier.RECOMMENDED }}")
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(text = "扫描已装应用", onClick = {
+                            scope.launch {
+                                val entries = withContext(Dispatchers.IO) {
+                                    ScopeRecommend.scan(context, ScopeRecommend.readEnabled(context.packageName))
+                                }
+                                scopeEntries = entries
+                                scopeStatus = "扫描完成 ${entries.size} 个应用"
+                            }
+                        }, modifier = Modifier.fillMaxWidth())
+                        TextButton(text = "一键勾选必加+推荐", onClick = {
+                            scopeSelected = scopeEntries.filter {
+                                !it.enabled && (it.tier == ScopeRecommend.Tier.MUST || it.tier == ScopeRecommend.Tier.RECOMMENDED)
+                            }.map { it.pkg }.toSet()
+                        }, modifier = Modifier.fillMaxWidth())
+                        TextButton(text = "一键勾选必加", onClick = {
+                            scopeSelected = scopeEntries.filter {
+                                !it.enabled && it.tier == ScopeRecommend.Tier.MUST
+                            }.map { it.pkg }.toSet()
+                        }, modifier = Modifier.fillMaxWidth())
+                        TextButton(text = "清空勾选", onClick = { scopeSelected = emptySet() },
+                            modifier = Modifier.fillMaxWidth())
+                        TextButton(text = "确认写入作用域 (${scopeSelected.size})", onClick = {
+                            if (scopeSelected.isNotEmpty()) showScopeConfirm = true
+                        }, colors = ButtonDefaults.textButtonColorsPrimary(), modifier = Modifier.fillMaxWidth())
+                        TextButton(text = "回滚上次写入", onClick = {
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) { ScopeRecommend.rollback() }
+                                scopeStatus = if (ok) "已回滚，重启目标应用验证" else "回滚失败"
+                            }
+                        }, modifier = Modifier.fillMaxWidth())
+                        scopeEntries.take(60).forEach { e ->
+                            val tierLabel = when (e.tier) {
+                                ScopeRecommend.Tier.MUST -> "必加"
+                                ScopeRecommend.Tier.RECOMMENDED -> "推荐"
+                                ScopeRecommend.Tier.OPTIONAL -> "可选"
+                                ScopeRecommend.Tier.NOT_RECOMMENDED -> "不建议"
+                            }
+                            Row(modifier = Modifier.fillMaxWidth().clickable {
+                                if (!e.enabled && e.tier != ScopeRecommend.Tier.NOT_RECOMMENDED) {
+                                    scopeSelected = if (e.pkg in scopeSelected) scopeSelected - e.pkg else scopeSelected + e.pkg
+                                }
+                            }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (e.enabled) "✓已启用" else if (e.pkg in scopeSelected) "☑" else "☐")
+                                Spacer(Modifier.size(8.dp))
+                                Column { Text("${e.label} [$tierLabel]"); Text("${e.pkg} · ${e.reason}", fontSize = 12.sp) }
+                            }
+                        }
+                        scopeStatus?.let { Text(it) }
+                    }
+                }
+            }
+        }
+
         item(key = "calibration") {
             Column {
                 SmallTitle(stringResource(R.string.app_inspect_group_calibration))
@@ -470,6 +538,31 @@ internal fun AppInspectSettingsScreen(onBack: () -> Unit) {
                 },
             )
         }
+    }
+    GlassDialog(
+        show = showScopeConfirm,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = "确认写入作用域",
+        summary = "写入 ${scopeSelected.size} 个作用域，自动备份，失败回滚。重启目标应用后验证真 DOM。",
+        onDismissRequest = { showScopeConfirm = false },
+    ) {
+        DialogActions(
+            confirmText = "确认写入",
+            onCancel = { showScopeConfirm = false },
+            onConfirm = {
+                showScopeConfirm = false
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        ScopeRecommend.writeScope(context.packageName, scopeSelected.toList())
+                    }
+                    scopeStatus = result.fold(
+                        onSuccess = { "已写入 $it 个，重启目标应用验证" },
+                        onFailure = { "写入失败已回滚: ${it.message}" },
+                    )
+                    scopeSelected = emptySet()
+                }
+            },
+        )
     }
 }
 
