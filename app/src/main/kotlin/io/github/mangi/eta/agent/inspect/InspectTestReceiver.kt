@@ -22,6 +22,7 @@ internal class InspectTestReceiver : BroadcastReceiver() {
                     .put("query", intent.getStringExtra("query") ?: "")
                     .put("display_id", intent.getIntExtra("display_id", -1))
                     .put("max_scrolls", intent.getIntExtra("max_scrolls", 3))
+                    .put("pid", intent.getIntExtra("pid", 0))
                 val root = BoundedRootCommandExecutor(AndroidAgentLogger)
                 val exec = AppInspectToolExecutor(context.applicationContext, root::execute)
                 val result = exec.execute(args)

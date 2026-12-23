@@ -262,7 +262,8 @@ internal class AppInspectToolExecutor(
                 errorJson("BINARY_MISSING", "未找到原生透视引擎 $BINARY_NAME")
             }
 
-        val pid = resolvePid(targetPackage)
+        val pidOverride = args.optInt("pid", 0).takeIf { it > 0 }
+        val pid = pidOverride ?: resolvePid(targetPackage)
             ?: return errorJson("PROCESS_NOT_RUNNING", "目标应用 $targetPackage 当前未运行或未取得 PID")
 
         val calibration = profileEnsurer(binary)
@@ -372,10 +373,18 @@ internal class AppInspectToolExecutor(
 
     private fun resolvePid(packageName: String): Int? {
         val quoted = AppInspectCalibrationProbe.shellSingleQuote(packageName)
-        val res = runRootCommand("pidof -s $quoted", 2_000L, 4 * 1024, null)
+        // 双开/克隆会同名多进程（克隆 uid=999xxxxx）：pidof -s 可能选中克隆进程，
+        // 其窗口不在目标屏上导致 roots=0。优先 user 0（uid<100000）的主进程。
+        val cmd = "for p in \$(pidof $quoted); do echo \"\$p \$(awk '/^Uid:/{print \$2}' /proc/\$p/status 2>/dev/null)\"; done"
+        val res = runRootCommand(cmd, 2_000L, 4 * 1024, null)
         if (!res.ok) return null
-        return res.stdout.trim().split(Regex("\\s+")).firstNotNullOfOrNull { it.toIntOrNull() }
-            ?.takeIf { it > 0 }
+        val candidates = res.stdout.lineSequence().mapNotNull { line ->
+            val parts = line.trim().split(Regex("\\s+"))
+            val pid = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+            pid to (parts.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE)
+        }.toList()
+        return candidates.firstOrNull { it.second < 100_000 }?.first
+            ?: candidates.firstOrNull()?.first
     }
 
     private fun runDumpsysViewTreeFallback(
