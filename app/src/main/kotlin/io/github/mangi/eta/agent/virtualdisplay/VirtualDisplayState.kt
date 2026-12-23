@@ -54,6 +54,8 @@ internal data class VirtualDisplaySnapshot(
     /** 最新采集的画面帧。 */
     val frame: ImageBitmap? = null,
     val frameSequence: Long = 0L,
+    /** 创建时向系统请求的刷新率（跟随主屏、最高 144）；0 表示未请求。 */
+    val requestedRefreshRate: Float = 0f,
     /** 最近一次在虚拟屏内发生的手势光效。 */
     val touchEffect: VirtualTouchEffect? = null,
 ) {

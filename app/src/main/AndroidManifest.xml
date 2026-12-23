@@ -327,6 +327,14 @@
         </receiver>
 
         <receiver
+            android:name=".agent.virtualdisplay.VdTestReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.mangi.eta.VD_TEST" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".agent.scheduler.ScheduledTaskAlarmReceiver"
             android:exported="false" />
 

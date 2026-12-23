@@ -78,6 +78,7 @@ internal class RootVirtualDisplayBridge private constructor(
             height: Int,
             densityDpi: Int,
             rootAvailable: () -> Boolean,
+            requestedRefreshRate: Float = 0f,
             onDisconnected: (Process) -> Unit,
         ): RootVirtualDisplayBridge? {
             val token = VirtualDisplaySurfaceRegistry.register(surface)
@@ -101,6 +102,7 @@ internal class RootVirtualDisplayBridge private constructor(
                     .put("width", width)
                     .put("height", height)
                     .put("density_dpi", densityDpi)
+                    .put("requested_refresh_rate", requestedRefreshRate.toDouble())
                     .toString() + "\n"
 
                 thread(name = "eta-vd-bridge-stdout", isDaemon = true) {
