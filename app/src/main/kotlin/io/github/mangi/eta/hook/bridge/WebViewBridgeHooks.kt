@@ -21,7 +21,7 @@ import java.util.Collections
  * 捕获 WebView/XWalk/UC WebView 实例，evaluateJavascript 读真 DOM，
  * 快照写 /data/local/tmp/eta_bridge_<pkg>.json 供 eta 侧 root 读取。
  * UC 内核 capture-only：绝不调用其 setWebContentsDebuggingEnabled（白屏教训）。
- * 敏感包直接拒绝安装。
+ * 敏感包由用户在作用域页手动勾选+风险确认后自由选择，勾选即同意。
  */
 internal object WebViewBridgeHooks {
     private val hookedClasses = Collections.synchronizedSet(mutableSetOf<String>())
@@ -35,9 +35,6 @@ internal object WebViewBridgeHooks {
     fun install(module: XposedModule, rootLogger: ModuleLogger, packageName: String, classLoader: ClassLoader? = null): HookInstallation {
         val hooks = HookRegistrar(module, rootLogger, "WebViewBridge")
         val logger = hooks.logger; mlog = logger; registrar = hooks
-        if (AppInspectPolicy.DEFAULT_SENSITIVE_PACKAGES.contains(packageName)) {
-            return hooks.install { skipped("bridge.sensitive", "敏感应用拒绝内桥", packageName) }
-        }
         pkg = packageName
         return hooks.install {
             val onResume = Activity::class.java.getDeclaredMethod("onResume")

@@ -101,6 +101,7 @@ internal fun AppInspectSettingsScreen(onBack: () -> Unit) {
     var scopeSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var scopeStatus by remember { mutableStateOf<String?>(null) }
     var showScopeConfirm by remember { mutableStateOf(false) }
+    var pendingRiskPkg by remember { mutableStateOf<String?>(null) }
 
     val binaryFile = remember(context.applicationContext) {
         File(context.applicationInfo.nativeLibraryDir, AppInspectToolExecutor.BINARY_NAME)
@@ -342,7 +343,7 @@ internal fun AppInspectSettingsScreen(onBack: () -> Unit) {
                 SmallTitle("作用域推荐")
                 Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text("一键勾选必加+推荐，敏感/不建议永不勾选；写入需确认，自动备份可回滚，重启目标应用后验证。")
+                        Text("一键勾选必加+推荐（一键不自动选敏感/不建议）；敏感/不建议可手动勾选，勾选时风险确认，自由选择。写入需确认，自动备份可回滚。")
                         Spacer(Modifier.height(8.dp))
                         Text("已选 ${scopeSelected.size} · 已启用 ${scopeEntries.count { it.enabled }} · 必加 ${scopeEntries.count { it.tier == ScopeRecommend.Tier.MUST }} · 推荐 ${scopeEntries.count { it.tier == ScopeRecommend.Tier.RECOMMENDED }}")
                         Spacer(Modifier.height(8.dp))
@@ -384,8 +385,12 @@ internal fun AppInspectSettingsScreen(onBack: () -> Unit) {
                                 ScopeRecommend.Tier.NOT_RECOMMENDED -> "不建议"
                             }
                             Row(modifier = Modifier.fillMaxWidth().clickable {
-                                if (!e.enabled && e.tier != ScopeRecommend.Tier.NOT_RECOMMENDED) {
-                                    scopeSelected = if (e.pkg in scopeSelected) scopeSelected - e.pkg else scopeSelected + e.pkg
+                                if (!e.enabled) {
+                                    when {
+                                        e.pkg in scopeSelected -> scopeSelected = scopeSelected - e.pkg
+                                        e.sensitive || e.tier == ScopeRecommend.Tier.NOT_RECOMMENDED -> pendingRiskPkg = e.pkg
+                                        else -> scopeSelected = scopeSelected + e.pkg
+                                    }
                                 }
                             }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (e.enabled) "✓已启用" else if (e.pkg in scopeSelected) "☑" else "☐")
@@ -538,6 +543,22 @@ internal fun AppInspectSettingsScreen(onBack: () -> Unit) {
                 },
             )
         }
+    }
+    GlassDialog(
+        show = pendingRiskPkg != null,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = "风险提示",
+        summary = "该应用属于敏感/不建议类，启用内桥可能被风控检测或影响支付/验证。确认手动勾选 $pendingRiskPkg？",
+        onDismissRequest = { pendingRiskPkg = null },
+    ) {
+        DialogActions(
+            confirmText = "我已知风险，勾选",
+            onCancel = { pendingRiskPkg = null },
+            onConfirm = {
+                pendingRiskPkg?.let { scopeSelected = scopeSelected + it }
+                pendingRiskPkg = null
+            },
+        )
     }
     GlassDialog(
         show = showScopeConfirm,

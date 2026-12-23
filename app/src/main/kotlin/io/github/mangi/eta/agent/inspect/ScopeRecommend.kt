@@ -5,10 +5,10 @@ import android.content.pm.ApplicationInfo
 import io.github.mangi.eta.agent.device.BoundedRootCommandExecutor
 import io.github.mangi.eta.core.AndroidAgentLogger
 
-/** LSPosed 作用域推荐：一键勾选必加+推荐，敏感/不建议永不勾选，面板确认写入，备份回滚。 */
+/** LSPosed 作用域推荐：一键勾选必加+推荐，敏感/不建议可手动勾选(风险确认)，一键不自动选，面板确认写入，备份回滚。 */
 internal object ScopeRecommend {
     enum class Tier { MUST, RECOMMENDED, OPTIONAL, NOT_RECOMMENDED }
-    data class Entry(val pkg: String, val label: String, val tier: Tier, val reason: String, val enabled: Boolean)
+    data class Entry(val pkg: String, val label: String, val tier: Tier, val reason: String, val enabled: Boolean, val sensitive: Boolean = false)
 
     private val MUST = mapOf(
         "alook.browser" to "WebView 真 DOM", "com.coolapk.market" to "H5 真 DOM",
@@ -43,13 +43,13 @@ internal object ScopeRecommend {
                 val pkg = info.packageName
                 val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg)
                 val (tier, reason) = when {
-                    isSensitive(pkg) -> Tier.NOT_RECOMMENDED to "敏感应用，永不勾选"
+                    isSensitive(pkg) -> Tier.NOT_RECOMMENDED to "敏感应用，可手动勾选，风险自担"
                     pkg in MUST -> Tier.MUST to MUST.getValue(pkg)
                     pkg in RECOMMENDED -> Tier.RECOMMENDED to "WebView/H5 内容多，内桥收益高"
                     pkg in OPTIONAL -> Tier.OPTIONAL to "可选，谨慎启用"
                     else -> Tier.NOT_RECOMMENDED to "无明显内桥收益"
                 }
-                Entry(pkg, label, tier, reason, pkg in enabled)
+                Entry(pkg, label, tier, reason, pkg in enabled, isSensitive(pkg))
             }
             .sortedWith(compareBy({ it.tier.ordinal }, { it.label }))
     }
@@ -68,7 +68,7 @@ internal object ScopeRecommend {
 
     /** 面板确认后写入：备份、事务插入、读回确认，失败自动回滚。返回新增数或错误。 */
     fun writeScope(modulePkg: String, pkgs: List<String>): Result<Int> {
-        val safe = pkgs.filter { !isSensitive(it) && it.matches(Regex("[A-Za-z0-9_.]+")) }
+        val safe = pkgs.filter { it.matches(Regex("[A-Za-z0-9_.]+")) } // 敏感由用户手动勾选+风险确认后自由选择
         if (safe.isEmpty()) return Result.success(0)
         val backup = "/data/adb/lspd/config/modules_config.db.bak.eta-scope"
         val values = safe.joinToString(",") { "('$modulePkg','$it',0)" }
