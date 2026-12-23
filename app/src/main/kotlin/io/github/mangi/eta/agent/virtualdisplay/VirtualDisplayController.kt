@@ -61,10 +61,12 @@ internal object VirtualDisplayController {
     /** ImageReader 原始收帧总数（未节流），供 VD_TEST 采样算真实 frame_fps。 */
     fun rawFrameCount(): Long = rawFrameCounter.get()
 
-    /** 主屏当前刷新率（跟随目标，最高 144Hz）。 */
+    /** 主屏最高刷新率（跟随目标，最高 144Hz）；不用瞬时值，息屏/静止时主屏会降到 60。 */
     fun mainDisplayRefreshRate(context: Context): Float {
         val dm = context.applicationContext.getSystemService(DisplayManager::class.java)
-        val rate = dm?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
+        val display = dm?.getDisplay(Display.DEFAULT_DISPLAY) ?: return 60f
+        val maxMode = display.supportedModes.maxOfOrNull { it.refreshRate } ?: 0f
+        val rate = maxOf(maxMode, display.refreshRate)
         return if (rate > 0f) rate.coerceAtMost(144f) else 60f
     }
     private val touchSequenceGenerator = AtomicLong(0L)
