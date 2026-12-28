@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rich_mermaid_preview_title">Mermaid Diagram</string>
+    <string name="rich_mermaid_close">Close preview</string>
+    <string name="rich_mermaid_view_diagram">View diagram</string>
+    <string name="rich_mermaid_view_source">View source</string>
+    <string name="rich_mermaid_open_fullscreen">Fullscreen preview</string>
+    <string name="rich_mermaid_render_button">Render diagram</string>
+    <string name="rich_mermaid_streaming">Generating diagram...</string>
+    <string name="rich_mermaid_summary">%1$s · %2$d lines</string>
+    <string name="rich_mermaid_kind_flowchart">Flowchart</string>
+    <string name="rich_mermaid_kind_sequence">Sequence Diagram</string>
+    <string name="rich_mermaid_kind_class">Class Diagram</string>
+    <string name="rich_mermaid_kind_state">State Diagram</string>
+    <string name="rich_mermaid_kind_er">ER Diagram</string>
+    <string name="rich_mermaid_kind_gantt">Gantt Chart</string>
+    <string name="rich_mermaid_kind_pie">Pie Chart</string>
+    <string name="rich_mermaid_kind_mindmap">Mind Map</string>
+    <string name="rich_mermaid_kind_generic">Diagram</string>
+    <string name="rich_image_loading">Loading image...</string>
+    <string name="rich_image_load_failed">Failed to load image</string>
+    <string name="rich_task_status_pending">Pending</string>
+    <string name="rich_task_status_running">In Progress</string>
+    <string name="rich_task_status_completed">Completed</string>
+    <string name="rich_task_status_failed">Failed</string>
+    <string name="rich_placeholder_generating">Preparing %1$s...</string>
+
+    <!-- 二期：声明式交互表单（eta-ui） -->
+    <string name="rich_ui_submit_send">Submit &amp; Send</string>
+    <string name="rich_ui_fill_input">Fill input</string>
+    <string name="rich_ui_reset">Reset</string>
+    <string name="rich_ui_submitted_badge">Submitted</string>
+    <string name="rich_ui_reedit">Edit again</string>
+    <string name="rich_ui_required_hint">Please complete all required fields</string>
+    <string name="rich_ui_input_placeholder">Enter text...</string>
+    <string name="rich_ui_selected_count">%1$d selected</string>
+
+    <!-- 二期：写作文档卡片与全屏编辑器（eta-doc） -->
+    <string name="rich_doc_close">Close editor</string>
+    <string name="rich_doc_undo">Undo</string>
+    <string name="rich_doc_redo">Redo</string>
+    <string name="rich_doc_mode_read">Read mode</string>
+    <string name="rich_doc_mode_edit">Edit mode</string>
+    <string name="rich_doc_char_count">%1$d chars</string>
+    <string name="rich_doc_edited_badge">Edited</string>
+    <string name="rich_doc_restore_original">Restore</string>
+    <string name="rich_doc_send_to_ai">Polish with AI</string>
+    <string name="rich_doc_open_edit">Edit</string>
+    <string name="rich_doc_open_read">View</string>
+    <string name="rich_doc_kind_article">Article</string>
+    <string name="rich_doc_kind_email">Email</string>
+    <string name="rich_doc_kind_outline">Outline</string>
+    <string name="rich_doc_kind_notes">Notes</string>
+    <string name="rich_doc_kind_codedoc">Spec</string>
+    <string name="rich_doc_kind_generic">Document</string>
+    <string name="rich_image_tap_retry">Tap to retry</string>
+    <string name="rich_doc_copy">Copy text</string>
+
+    <!-- 三期 3A：聊天自定义背景与消息材质 -->
+    <string name="appearance_group_chat_background">Chat Background</string>
+    <string name="chat_bg_preset_mist_blue">Mist Blue</string>
+    <string name="chat_bg_preset_twilight_violet">Twilight Violet</string>
+    <string name="chat_bg_preset_warm_sand">Warm Sand</string>
+    <string name="chat_bg_preset_celadon_fog">Celadon Fog</string>
+    <string name="chat_bg_preset_deep_nebula">Deep Nebula</string>
+    <string name="chat_bg_none">Default Solid</string>
+    <string name="chat_bg_pick_album">Choose from album</string>
+    <string name="chat_bg_reset_default">Reset to default background</string>
+    <string name="chat_bg_blur_label">Background blur</string>
+    <string name="chat_bg_dim_label">Background dim</string>
+    <string name="chat_bg_card_alpha_label">Message card opacity</string>
+    <string name="chat_bg_surface_style_label">Message surface</string>
+    <string name="chat_bg_surface_solid">Solid card</string>
+    <string name="chat_bg_surface_translucent">Translucent card</string>
+    <string name="chat_bg_preview_user">Summarize today\'s progress</string>
+    <string name="chat_bg_preview_ai">All tasks are on track and readable over wallpaper.</string>
+
+    <!-- 三期 3B：实时底部任务清单与工作过程归档 -->
+    <string name="tool_update_task_list">Update task list</string>
+    <string name="task_list_progress_running">%1$d/%2$d · Active: %3$s</string>
+    <string name="task_list_progress_completed">%1$d/%2$d · All completed</string>
+    <string name="task_list_progress_paused">%1$d/%2$d · %3$s</string>
+    <string name="task_list_archived_summary">Task list · %1$d/%2$d</string>
+    <string name="task_list_expand">Expand task list</string>
+    <string name="task_list_collapse">Collapse task list</string>
+
+    <!-- 三期 3C：外层全局界面 ChatGPT 极简化 -->
+    <string name="flat_pane_brand_title">Eta</string>
+    <string name="flat_pane_new_chat">New chat</string>
+    <string name="flat_pane_search_hint">Search chats</string>
+    <string name="flat_pane_search_open">Search conversations</string>
+    <string name="flat_settings_search_hint">Search settings</string>
+    <string name="flat_settings_search_empty">No matching settings</string>
+    <string name="flat_settings_about_menu">About and help</string>
+    <string name="chat_bg_surface_transparent">No card</string>
+    <string name="flat_reasoning_depth_title">Thinking depth</string>
+    <string name="flat_reasoning_short_off">Off</string>
+    <string name="flat_reasoning_short_default">Think</string>
+    <string name="flat_reasoning_short_minimal">Min</string>
+    <string name="flat_reasoning_short_low">Low</string>
+    <string name="flat_reasoning_short_medium">Med</string>
+    <string name="flat_reasoning_short_high">High</string>
+    <string name="flat_reasoning_short_xhigh">XHigh</string>
+    <string name="flat_reasoning_short_max">Max</string>
+</resources>

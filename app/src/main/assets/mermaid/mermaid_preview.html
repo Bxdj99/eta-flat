@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+    <title>Mermaid Preview</title>
+    <style>
+        :root {
+            color-scheme: light dark;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            min-height: 100%;
+            background: #ffffff;
+            color: #0d0d0d;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        body.dark {
+            background: #121212;
+            color: #f2f2f2;
+        }
+        #stage {
+            min-height: 100vh;
+            min-width: 100vw;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        #diagram {
+            display: inline-block;
+            max-width: none;
+        }
+        #diagram svg {
+            display: block;
+            height: auto;
+        }
+        #error {
+            display: none;
+            max-width: 680px;
+            margin: 24px auto;
+            padding: 14px 16px;
+            border-radius: 12px;
+            border: 1px solid rgba(220, 38, 38, 0.25);
+            background: rgba(220, 38, 38, 0.08);
+            color: #b91c1c;
+            font-size: 13px;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        body.dark #error {
+            border-color: rgba(248, 113, 113, 0.35);
+            background: rgba(248, 113, 113, 0.12);
+            color: #fca5a5;
+        }
+    </style>
+    <script src="./mermaid.min.js"></script>
+</head>
+<body>
+    <div id="stage">
+        <div id="diagram"></div>
+        <div id="error"></div>
+    </div>
+    <script>
+        (function () {
+            let renderCounter = 0;
+
+            function showError(message) {
+                const diagramEl = document.getElementById("diagram");
+                const errorEl = document.getElementById("error");
+                if (diagramEl) diagramEl.innerHTML = "";
+                if (errorEl) {
+                    errorEl.textContent = message || "Mermaid render failed.";
+                    errorEl.style.display = "block";
+                }
+            }
+
+            window.renderMermaid = async function (code, isDark) {
+                const diagramEl = document.getElementById("diagram");
+                const errorEl = document.getElementById("error");
+                document.body.classList.toggle("dark", Boolean(isDark));
+                if (errorEl) {
+                    errorEl.style.display = "none";
+                    errorEl.textContent = "";
+                }
+                if (diagramEl) {
+                    diagramEl.innerHTML = "";
+                }
+                if (!window.mermaid) {
+                    showError("Offline mermaid engine unavailable.");
+                    return;
+                }
+                const source = typeof code === "string" ? code.trim() : "";
+                if (!source) {
+                    showError("Empty Mermaid diagram.");
+                    return;
+                }
+                try {
+                    window.mermaid.initialize({
+                        startOnLoad: false,
+                        securityLevel: "strict",
+                        theme: isDark ? "dark" : "default",
+                        fontFamily: "system-ui, -apple-system, sans-serif",
+                    });
+                    renderCounter += 1;
+                    const id = "eta_mermaid_" + renderCounter;
+                    const result = await window.mermaid.render(id, source);
+                    if (diagramEl) {
+                        diagramEl.innerHTML = result && result.svg ? result.svg : "";
+                    }
+                    if (result && typeof result.bindFunctions === "function" && diagramEl) {
+                        result.bindFunctions(diagramEl);
+                    }
+                } catch (err) {
+                    const detail = err && (err.message || err.str || String(err));
+                    showError(detail || "Mermaid syntax error.");
+                }
+            };
+        })();
+    </script>
+</body>
+</html>

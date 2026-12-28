@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Assistant foreground service & overlay suggestions -->
+    <string name="voice_i18n_fg_listening">Eta 正在聆听</string>
+    <string name="voice_i18n_fg_speaking">Eta 正在朗读</string>
+    <string name="voice_i18n_fg_channel_name">助手语音</string>
+    <string name="voice_i18n_fg_content_text">仅在助手浮窗可见时运行</string>
+    <string name="voice_i18n_fg_action_stop">停止</string>
+    <string name="voice_i18n_fg_permission_denied">系统不允许当前浮窗使用音频，请检查麦克风权限和默认数字助理设置</string>
+    <string name="voice_i18n_suggestion_summarize_screen">总结屏幕内容</string>
+    <string name="voice_i18n_suggestion_explain_page">解释当前页面</string>
+    <string name="voice_i18n_suggestion_extract_key_info">提取关键信息</string>
+
+    <!-- Speech input & recognition progress -->
+    <string name="voice_i18n_progress_connecting">正在连接</string>
+    <string name="voice_i18n_progress_hold_to_talk">松开发送，移出取消</string>
+    <string name="voice_i18n_progress_listening_tap_done">正在聆听，点击完成结束</string>
+    <string name="voice_i18n_progress_recognizing">正在识别</string>
+    <string name="voice_i18n_progress_recognizing_and_sending">正在识别并发送</string>
+    <string name="voice_i18n_progress_refining">正在校对</string>
+    <string name="voice_i18n_progress_uploading_audio">正在上传录音</string>
+    <string name="voice_i18n_progress_waiting_file_transcription">正在等待文件转写，可随时取消</string>
+
+    <!-- Speech text readable formatting -->
+    <string name="voice_i18n_speech_text_ordered_item">第 %1$d 项：</string>
+    <string name="voice_i18n_speech_text_task_done">已完成：</string>
+    <string name="voice_i18n_speech_text_task_todo">未完成：</string>
+
+    <!-- General speech errors, permissions, audio & network -->
+    <string name="voice_i18n_credentials_decrypt_failed">语音凭据无法解密，请重新填写并保存</string>
+    <string name="voice_i18n_mic_permission_required">请允许 Eta 使用麦克风</string>
+    <string name="voice_i18n_service_timeout">语音服务响应超时，请重试</string>
+    <string name="voice_i18n_network_unavailable">无法连接语音服务，请检查网络</string>
+    <string name="voice_i18n_service_unreadable_data">语音服务返回了无法处理的数据</string>
+    <string name="voice_i18n_http_response_too_large">语音服务响应过大</string>
+    <string name="voice_i18n_http_auth_failed">语音服务认证失败，请检查凭据和服务权限</string>
+    <string name="voice_i18n_http_rate_limited">语音服务请求过于频繁，请稍后重试</string>
+    <string name="voice_i18n_http_request_failed">语音服务请求失败（HTTP %1$d）</string>
+    <string name="voice_i18n_audio_focus_unavailable">当前无法获得音频焦点，请稍后重试</string>
+    <string name="voice_i18n_audio_playback_failed">音频播放失败</string>
+    <string name="voice_i18n_audio_format_or_length_invalid">语音音频格式或长度无效</string>
+    <string name="voice_i18n_audio_incomplete">语音音频不完整，请重试</string>
+    <string name="voice_i18n_audio_chunk_too_large">语音音频块过大</string>
+    <string name="voice_i18n_socket_receive_backpressure">语音数据处理不及时，请重试</string>
+    <string name="voice_i18n_socket_send_backpressure">网络上传不及时，请检查网络后重试</string>
+    <string name="voice_i18n_upload_backpressure">网络上传不及时，请重试</string>
+
+    <!-- Recording & playback validation -->
+    <string name="voice_i18n_recorder_format_unsupported">设备不支持语音录音格式</string>
+    <string name="voice_i18n_recorder_init_failed">无法初始化麦克风</string>
+    <string name="voice_i18n_recorder_mic_busy">麦克风不可用，可能正被其他应用占用</string>
+    <string name="voice_i18n_recorder_read_failed">麦克风读取失败</string>
+    <string name="voice_i18n_recording_too_long">录音超过长度限制</string>
+    <string name="voice_i18n_no_audio_recorded">没有录到语音，请重试</string>
+    <string name="voice_i18n_no_speech_recognized">没有识别到语音，请重试</string>
+    <string name="voice_i18n_playback_no_readable_text">这条消息没有可朗读的正文</string>
+    <string name="voice_i18n_playback_text_too_long">正文过长，请选择较短的回答朗读</string>
+
+    <!-- Configuration & OSS validation -->
+    <string name="voice_i18n_config_required_field">请先配置%1$s</string>
+    <string name="voice_i18n_config_tts_required">请先在设置中配置语音播报</string>
+    <string name="voice_i18n_tts_provider_not_selected">请先选择语音播报服务</string>
+    <string name="voice_i18n_tts_uses_segmented_streaming">当前语音服务使用逐段流式合成</string>
+    <string name="voice_i18n_asr_requires_streaming">当前语音服务需要流式识别</string>
+    <string name="voice_i18n_config_style_too_long">朗读风格请控制在 500 字以内</string>
+    <string name="voice_i18n_config_minimax_speed_range">MiniMax 语速须在 0.5～2 倍之间</string>
+    <string name="voice_i18n_config_oss_bucket_prefix_invalid">请检查 OSS Bucket 和目录前缀</string>
+    <string name="voice_i18n_config_base_url_invalid">服务地址须为不含认证信息和查询参数的 HTTPS 地址</string>
+    <string name="voice_i18n_oss_endpoint_invalid">OSS Endpoint 须为标准地域域名，不包含路径或端口</string>
+    <string name="voice_i18n_oss_pending_cleanup_limit">待清理录音较多，请检查 OSS 删除权限后重启 Eta</string>
+    <string name="voice_i18n_oss_cleanup_record_failed">无法记录录音清理信息</string>
+
+    <!-- Configuration field labels -->
+    <string name="voice_i18n_field_voice">音色</string>
+    <string name="voice_i18n_field_qwen_tts_api_key">千问播报 API Key</string>
+    <string name="voice_i18n_field_doubao_tts_credentials">豆包播报凭据</string>
+    <string name="voice_i18n_field_doubao_app_id">豆包 App ID</string>
+    <string name="voice_i18n_field_gemini_tts_api_key">Gemini 播报 API Key</string>
+    <string name="voice_i18n_field_minimax_tts_api_key">MiniMax 播报 API Key</string>
+    <string name="voice_i18n_field_mimo_tts_api_key">MiMo 播报 API Key</string>
+    <string name="voice_i18n_field_deepseek_tts_api_key">DeepSeek 播报 API Key</string>
+    <string name="voice_i18n_field_mimo_asr_api_key">MiMo 识别 API Key</string>
+    <string name="voice_i18n_field_deepseek_asr_api_key">DeepSeek 识别 API Key</string>
+    <string name="voice_i18n_field_doubao_asr_credentials">豆包识别凭据</string>
+    <string name="voice_i18n_field_qwen_asr_api_key">千问识别 API Key</string>
+    <string name="voice_i18n_field_oss_bucket">OSS Bucket</string>
+    <string name="voice_i18n_field_oss_region">OSS 地域</string>
+    <string name="voice_i18n_field_oss_access_key_id">OSS AccessKey ID</string>
+    <string name="voice_i18n_field_oss_access_key_secret">OSS AccessKey Secret</string>
+
+    <!-- Transcript refiner errors -->
+    <string name="voice_i18n_refiner_chat_model_required">请先配置对话模型</string>
+    <string name="voice_i18n_refiner_returned_tool_call">纠错模型返回了工具调用</string>
+    <string name="voice_i18n_refiner_incomplete_response">纠错模型未完整返回</string>
+
+    <!-- Qwen ASR & TTS -->
+    <string name="voice_i18n_qwen_asr_failed">千问识别失败，请检查模型权限和配置</string>
+    <string name="voice_i18n_qwen_asr_connection_ended_early">千问识别连接提前结束</string>
+    <string name="voice_i18n_file_transcription_invalid_task_id">文件转写任务编号无效</string>
+    <string name="voice_i18n_qwen_file_transcription_failed">千问文件转写失败，请检查服务权限</string>
+    <string name="voice_i18n_file_transcription_unknown_status">文件转写返回未知任务状态</string>
+    <string name="voice_i18n_qwen_tts_failed">千问语音合成失败，请检查配置</string>
+    <string name="voice_i18n_qwen_tts_stream_failed">千问语音合成失败，请检查模型权限和配置</string>
+    <string name="voice_i18n_qwen_tts_connection_ended_early">千问语音合成连接提前结束</string>
+
+    <!-- Doubao ASR & TTS -->
+    <string name="voice_i18n_doubao_asr_invalid_frame">豆包识别返回了无效音频协议帧</string>
+    <string name="voice_i18n_doubao_asr_failed_code">豆包识别失败（%1$d）</string>
+    <string name="voice_i18n_doubao_asr_connection_ended_early">豆包识别连接提前结束</string>
+    <string name="voice_i18n_doubao_tts_invalid_frame">豆包语音合成返回了无效协议帧</string>
+    <string name="voice_i18n_doubao_tts_failed_code">豆包语音合成失败（%1$d）</string>
+    <string name="voice_i18n_doubao_tts_failed_code_str">豆包语音合成失败（%1$s）</string>
+    <string name="voice_i18n_doubao_tts_stream_failed">豆包语音合成失败，请检查音色和服务配置</string>
+    <string name="voice_i18n_doubao_tts_connection_ended_early">豆包语音合成连接提前结束</string>
+    <string name="voice_i18n_doubao_tts_invalid_api_key">豆包 API Key 无效或格式错误，请检查凭据</string>
+    <string name="voice_i18n_doubao_tts_voice_access_denied">当前账号无权使用该豆包音色（voice_access_denied）</string>
+    <string name="voice_i18n_doubao_tts_model_access_denied">当前账号未开通该豆包模型权限（model_access_denied）</string>
+    <string name="voice_i18n_doubao_tts_permission_denied">当前账号无该豆包服务权限（%1$s）</string>
+    <string name="voice_i18n_doubao_tts_insufficient_credits">豆包语音服务余额不足，请检查账号额度</string>
+    <string name="voice_i18n_doubao_tts_voice_not_found">未找到该豆包音色，请检查音色 ID 是否匹配 3.0</string>
+    <string name="voice_i18n_doubao_tts_model_not_found">当前豆包模型不可用，请检查模型 ID 配置</string>
+    <string name="voice_i18n_doubao_tts_rate_limited">豆包语音服务请求过于频繁或并发已达上限，请稍后重试</string>
+    <string name="voice_i18n_doubao_tts_invalid_params_code">豆包语音合成参数无效（%1$s）</string>
+    <string name="voice_i18n_doubao_tts_resource_not_granted">豆包资源未授权或资源 ID 无效（45000030），请检查服务开通状态与模型版本</string>
+    <string name="voice_i18n_doubao_tts_voice_permission_denied">豆包音色或资源鉴权失败（45000000），请检查音色权限与模型版本</string>
+    <string name="voice_i18n_doubao_tts_speaker_mismatch">豆包语音合成失败（55000000），请检查音色与模型版本是否匹配</string>
+
+    <!-- DeepSeek ASR & TTS -->
+    <string name="voice_i18n_deepseek_asr_size_limit">录音超过 DeepSeek 识别接口 8 MiB 限制</string>
+    <string name="voice_i18n_deepseek_asr_failed">DeepSeek 语音识别失败，请检查服务权限和配置</string>
+    <string name="voice_i18n_deepseek_asr_invalid_result">DeepSeek 未返回有效的识别结果</string>
+    <string name="voice_i18n_deepseek_tts_stream_char_limit">正文超过 DeepSeek 流式会话字符上限</string>
+    <string name="voice_i18n_deepseek_tts_content_filter">DeepSeek 未能合成这段文本，请调整后重试</string>
+    <string name="voice_i18n_deepseek_tts_invalid_input">DeepSeek 语音合成参数或文本无效</string>
+    <string name="voice_i18n_deepseek_tts_failed_code">DeepSeek 语音合成失败（%1$s）</string>
+    <string name="voice_i18n_deepseek_tts_connection_ended_early">DeepSeek 语音合成连接提前结束</string>
+
+    <!-- Gemini TTS -->
+    <string name="voice_i18n_gemini_tts_unsupported_audio_format">Gemini 返回了不支持的音频格式</string>
+    <string name="voice_i18n_gemini_tts_incomplete">Gemini 未完成朗读，请缩短文本或调整朗读风格后重试</string>
+    <string name="voice_i18n_gemini_tts_auth_failed">Gemini 认证失败，请检查 API Key、地区和模型权限</string>
+    <string name="voice_i18n_gemini_tts_rate_limited">Gemini 额度不足或请求过于频繁，请稍后重试</string>
+    <string name="voice_i18n_gemini_tts_failed">Gemini 语音合成失败，请检查模型权限和配置</string>
+
+    <!-- MiMo ASR & TTS -->
+    <string name="voice_i18n_mimo_asr_size_limit">录音超过 Mimo 识别接口的大小限制</string>
+    <string name="voice_i18n_mimo_asr_failed">MiMo 语音识别失败，请检查服务权限和配置</string>
+    <string name="voice_i18n_mimo_asr_no_result">MiMo 未返回识别结果</string>
+    <string name="voice_i18n_mimo_asr_incomplete">MiMo 识别结果不完整，请缩短录音后重试</string>
+    <string name="voice_i18n_mimo_asr_content_filter">MiMo 未能处理这段录音，请重试</string>
+    <string name="voice_i18n_mimo_asr_abnormal_finish">MiMo 未正常完成语音识别</string>
+    <string name="voice_i18n_mimo_asr_invalid_result">MiMo 返回了无效的识别结果</string>
+    <string name="voice_i18n_mimo_tts_failed">MiMo 语音合成失败，请检查服务权限和配置</string>
+    <string name="voice_i18n_mimo_tts_no_audio_data">MiMo 未返回语音数据</string>
+    <string name="voice_i18n_mimo_tts_invalid_audio_data">MiMo 返回了无效的语音数据</string>
+    <string name="voice_i18n_mimo_tts_incomplete">MiMo 语音合成不完整，请缩短文本后重试</string>
+    <string name="voice_i18n_mimo_tts_content_filter">MiMo 未能合成这段文本，请调整后重试</string>
+    <string name="voice_i18n_mimo_tts_unknown_status">MiMo 返回了未知的语音状态</string>
+    <string name="voice_i18n_mimo_tts_invalid_encoding">MiMo 音频编码无效</string>
+
+    <!-- MiniMax TTS -->
+    <string name="voice_i18n_minimax_tts_invalid_status">MiniMax 返回了无效的音频状态</string>
+    <string name="voice_i18n_minimax_tts_encoding_incomplete">MiniMax 音频编码不完整</string>
+    <string name="voice_i18n_minimax_tts_encoding_invalid">MiniMax 音频编码无效</string>
+    <string name="voice_i18n_minimax_tts_timeout">MiniMax 语音合成超时，请重试</string>
+    <string name="voice_i18n_minimax_tts_rate_limited">MiniMax 请求过于频繁，请稍后重试</string>
+    <string name="voice_i18n_minimax_tts_auth_failed">MiniMax 认证失败，请检查 API Key</string>
+    <string name="voice_i18n_minimax_tts_invalid_config">MiniMax 无法处理当前文本或音色，请检查配置</string>
+    <string name="voice_i18n_minimax_tts_failed_code">MiniMax 语音合成失败（%1$d）</string>
+
+    <!-- OpenAI 兼容 ASR / TTS 与账号音色 -->
+    <string name="voice_i18n_field_tts_model">语音模型</string>
+    <string name="voice_i18n_field_asr_model">识别模型</string>
+    <string name="voice_i18n_field_doubao_resource_id">资源 ID</string>
+    <string name="voice_i18n_field_openai_asr_api_key">OpenAI 兼容识别 API Key</string>
+    <string name="voice_i18n_field_openai_tts_api_key">OpenAI 兼容播报 API Key</string>
+    <string name="voice_i18n_config_openai_speed_range">语速须在 0.25～4 倍之间</string>
+    <string name="voice_i18n_openai_asr_size_limit">录音超过语音识别接口 25 MiB 限制</string>
+    <string name="voice_i18n_openai_asr_failed">语音识别失败，请检查模型权限和配置</string>
+    <string name="voice_i18n_openai_asr_invalid_result">语音识别服务未返回有效文本</string>
+    <string name="voice_i18n_openai_tts_failed">语音合成服务返回了错误响应，请检查模型和音色配置</string>
+    <string name="voice_i18n_account_voices_unsupported">当前语音服务不支持在线拉取账号音色</string>
+
+    <!-- 语音模型目录、OpenAI 兼容、豆包 3.0 音色与账号音色 -->
+    <string name="speech_asr_openai">OpenAI 兼容 · 音频转写</string>
+    <string name="speech_tts_openai">OpenAI 兼容</string>
+    <string name="speech_asr_model">识别模型</string>
+    <string name="speech_model_custom">自定义模型</string>
+    <string name="speech_model_custom_summary">手动填写新发布或网关支持的模型标识</string>
+    <string name="speech_model_id">模型 ID</string>
+    <string name="speech_qwen_stream_model_hint">实时模型 ID（可选，留空跳过 WebSocket 会话）</string>
+    <string name="speech_doubao_tts_sub_model_hint">子模型参数 req_params.model（可选）</string>
+    <string name="speech_doubao_asr_model_name_hint">模型名称 request.model_name（可选，默认 bigmodel）</string>
+    <string name="speech_doubao_connection_advanced_note">火山引擎中国站保持默认地址即可；仅旧版 App ID＋Access Token 凭据需要开启旧版鉴权。</string>
+    <string name="speech_doubao_v3_connection_advanced_note">语音合成 3.0 仅支持新版控制台 API Key 鉴权，默认接入 voice.cn-beijing.volces.com。</string>
+    <string name="speech_asr_note_openai">录音结束后上传 WAV 至 /audio/transcriptions 转写，不提供实时预览或停顿自动发送。</string>
+    <string name="speech_openai_asr_connection_note">填写 API Key 与包含 /v1 的基础地址（不附加 /audio/transcriptions），兼容 OpenAI、Groq、硅基流动及中转网关。</string>
+    <string name="speech_openai_tts_connection_note">填写 API Key 与包含 /v1 的基础地址（不附加 /audio/speech），服务端须支持 24 kHz PCM16 或 WAV 输出。</string>
+    <string name="speech_openai_voice_note">预设为 OpenAI 标准音色；对接第三方或自建服务时请选择「自定义音色」并填写对应音色 ID。</string>
+    <string name="speech_qwen_voice_note_dynamic">当前模型：%1$s。音色须支持所选模型。</string>
+    <string name="speech_doubao_voice_note_dynamic">当前资源：%1$s。音色须与所选豆包模型版本匹配。</string>
+    <string name="speech_doubao_v3_voice_note">当前模型：%1$s。仅支持豆包语音合成 3.0 音色。</string>
+    <string name="speech_doubao_icl_voice_note">当前资源：%1$s。请填写火山引擎控制台中的复刻音色 ID。</string>
+
+    <string name="speech_model_qwen_asr_realtime">Qwen3 ASR Flash Realtime</string>
+    <string name="speech_model_qwen_asr_flash">Qwen3 ASR Flash</string>
+    <string name="speech_model_qwen_asr_file">Qwen3 ASR Flash Filetrans</string>
+    <string name="speech_model_doubao_asr_duration">流式识别 2.0 · 按时长计费</string>
+    <string name="speech_model_doubao_asr_concurrent">流式识别 2.0 · 按并发计费</string>
+    <string name="speech_model_mimo_asr_v25">MiMo V2.5 ASR</string>
+    <string name="speech_model_openai_asr_gpt_transcribe">GPT Transcribe</string>
+    <string name="speech_model_openai_asr_gpt4o_mini">GPT-4o Mini Transcribe</string>
+    <string name="speech_model_openai_asr_whisper1">Whisper 1</string>
+
+    <string name="speech_model_qwen_tts_flash">Qwen3 TTS Flash</string>
+    <string name="speech_model_qwen_tts_instruct_flash">Qwen3 TTS Instruct Flash</string>
+    <string name="speech_model_doubao_tts_2">豆包语音合成 2.0</string>
+    <string name="speech_model_doubao_tts_3">豆包语音合成 3.0</string>
+    <string name="speech_model_doubao_tts_icl_2">豆包声音复刻 2.0</string>
+    <string name="speech_minimax_26_turbo">Speech 2.6 Turbo · 响应更快</string>
+    <string name="speech_minimax_26_hd">Speech 2.6 HD · 品质优先</string>
+    <string name="speech_model_mimo_tts_v25">MiMo V2.5 TTS</string>
+    <string name="speech_model_openai_tts_gpt4o_mini">GPT-4o Mini TTS</string>
+    <string name="speech_model_openai_tts_1">TTS-1</string>
+    <string name="speech_model_openai_tts_1_hd">TTS-1 HD</string>
+
+    <string name="speech_model_summary_realtime">WebSocket 实时流式</string>
+    <string name="speech_model_summary_short_audio">HTTP 短音频同步</string>
+    <string name="speech_model_summary_file_async">OSS 异步文件转写</string>
+    <string name="speech_model_summary_doubao_duration">volc.seedasr.sauc.duration · 按时长计费</string>
+    <string name="speech_model_summary_doubao_concurrent">volc.seedasr.sauc.concurrent · 按并发计费</string>
+    <string name="speech_model_summary_recommended">推荐 · 识别准确率更高</string>
+    <string name="speech_model_summary_faster">更低延迟</string>
+    <string name="speech_model_summary_compatible">第三方网关兼容性最佳</string>
+    <string name="speech_model_summary_realtime_and_http">优先实时流式，失败回落 HTTP</string>
+    <string name="speech_model_summary_instruct">支持自然语言风格控制</string>
+    <string name="speech_model_summary_quality">更高音质</string>
+    <string name="speech_model_summary_doubao_2">seed-tts-2.0 · 适配 2.0 音色</string>
+    <string name="speech_model_summary_doubao_3">doubao-seed-tts-3.0 · 适配 3.0 多语种音色</string>
+    <string name="speech_model_summary_doubao_icl">seed-icl-2.0 · 使用账号复刻音色 ID</string>
+
+    <string name="speech_voice_multilingual_female">多语种女声</string>
+    <string name="speech_voice_multilingual_male">多语种男声</string>
+    <string name="speech_voice_doubao_v3_tuanzi">团子 3.0</string>
+    <string name="speech_voice_doubao_v3_xiaohe">小何 3.0</string>
+    <string name="speech_voice_doubao_v3_yunzhou">云舟 3.0</string>
+    <string name="speech_voice_doubao_v3_xiaotian">小天 3.0</string>
+    <string name="speech_voice_doubao_v3_wenroushunv">温柔淑女 3.0</string>
+    <string name="speech_voice_doubao_v3_wenrouxiaoya">温柔小雅 3.0</string>
+    <string name="speech_voice_doubao_v3_zhixingnv">知性女声 3.0</string>
+    <string name="speech_voice_doubao_v3_youyoujunzi">悠悠君子 3.0</string>
+    <string name="speech_voice_doubao_v3_yangguangqingnian">阳光青年 3.0</string>
+    <string name="speech_voice_doubao_v3_yichen">儒雅逸辰 3.0</string>
+    <string name="speech_voice_doubao_v3_podcast">深夜播客 3.0</string>
+    <string name="speech_voice_doubao_v3_dacey">Dacey 3.0</string>
+    <string name="speech_voice_doubao_v3_jamie">Jamie 3.0</string>
+
+    <string name="speech_account_voices_action">从账号获取音色</string>
+    <string name="speech_account_voices_summary">拉取当前 API Key 下的复刻、设计与系统音色</string>
+    <string name="speech_account_voices_title">账号可用音色</string>
+    <string name="speech_account_voices_search_hint">搜索音色名称或 ID</string>
+    <string name="speech_account_voices_refresh">刷新</string>
+    <string name="speech_account_voices_retry">重试</string>
+    <string name="speech_account_voices_empty">当前账号未返回可用音色</string>
+    <string name="speech_account_voices_no_match">没有匹配的音色</string>
+    <string name="speech_account_voice_selected">已选</string>
+    <string name="speech_account_voice_cat_all">全部</string>
+    <string name="speech_account_voice_cat_cloned">声音复刻</string>
+    <string name="speech_account_voice_cat_designed">音色设计</string>
+    <string name="speech_account_voice_cat_system">系统音色</string>
+    <string name="speech_account_voice_cat_other">其他</string>
+</resources>
